@@ -155,6 +155,14 @@ and can carry the new encounter and its relation to the recorded fix. These
 shortcuts map to the same immutable record model; their advertised MCP schema
 includes convenience fields beyond the core `nexus concerns schema` wire.
 
+Payload decoding and domain validation failures return JSON-RPC invalid params
+(`-32602`). Correct the reported field or bound before submitting again. Older
+companions can mask an invalid `report` or `upvote` payload as `unknown variant`
+and list only canonical actions such as `record`. When that contradicts the
+advertised schema, inspect the payload, including nested `encounter.areas`, and
+the companion revision; the message alone does not establish API version skew.
+Update the companion through the [setup guide](../nexus-setup/SKILL.md).
+
 Provide a short concrete description and the location that is actually known.
 Prefer repository identity, full Git object ID/object format, and relative path;
 include a qualified declaration and discriminator when relevant. Feature-only

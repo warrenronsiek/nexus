@@ -139,7 +139,11 @@ advertises recording, evidence, history, area recurrence, and export queries.
 MCP `report` and `upvote` shortcuts accept concise descriptions/encounters and
 supply fresh observation IDs and reporter timestamps. They normalize to the same
 typed record action; exact retries use a retained immutable record or pin all
-observation metadata. The caller's failure time remains unknown when omitted.
+observation metadata. Decoding or domain validation failures return the original
+error as JSON-RPC invalid params (`-32602`) before invoking the service. Decoder
+selection follows the supplied action, preserving canonical request errors too;
+invalid shortcuts never fall through as unsupported canonical actions.
+The caller's failure time remains unknown when omitted.
 Recording never runs the caller's tests or performs a proposed fix. See
 [code concerns](code-concerns.md).
 

@@ -49,8 +49,12 @@ counts.
 
 `nexus concerns` and `nexus_concerns` expose this feature independently of the
 Papercuts and SOS commands. Their `report` and `upvote` conveniences build the
-same observations accepted by `record`. A minimal report needs a title and
-description. Producers should put known affected files and verified feature or
+same observations accepted by `record`. A minimal report needs a nonempty bounded
+title and description. MCP selects the shortcut or canonical decoder by action
+and returns its original payload or domain-validation error as JSON-RPC invalid
+params (`-32602`) before service invocation. A malformed shortcut must not fall
+through to the canonical decoder and appear to be an unsupported action.
+Producers should put known affected files and verified feature or
 subsystem memberships in `encounter.areas` for both reports and upvotes. An
 unlocated report is valid. Every convenience call gets a fresh
 observation identity and observation timestamp unless the caller supplies them.

@@ -134,6 +134,11 @@ its tool schema, and run a read against the selected service in the intended
 project. For example, use `nexus audit list` for audit registry support. CLI help
 checks the client interface and a successful service read checks the full route.
 
+An advertised code-concern `report` or `upvote` can receive a misleading
+`unknown variant` error from older companions when its payload is invalid.
+Check its nested fields as well as installed revisions before diagnosing version
+skew; see [code-concern input errors](../nexus-code-concerns/SKILL.md#record-an-encounter-with-its-real-source).
+
 ## Select one state authority
 
 Local transport is the default: a stdio companion reaches or starts the
