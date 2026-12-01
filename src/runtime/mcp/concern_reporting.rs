@@ -93,8 +93,11 @@ impl ReportingAction {
 }
 
 pub(super) fn prepare(arguments: Value) -> Result<ConcernAction> {
-    if let Ok(action) = serde_json::from_value::<ConcernAction>(arguments.clone()) {
-        return Ok(action);
+    if !matches!(
+        arguments.get("action").and_then(Value::as_str),
+        Some("report" | "upvote")
+    ) {
+        return Ok(serde_json::from_value(arguments)?);
     }
     let observation = serde_json::from_value::<ReportingAction>(arguments)?.observation();
     observation.validate()?;

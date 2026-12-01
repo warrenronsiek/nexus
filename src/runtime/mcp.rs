@@ -306,7 +306,10 @@ async fn service_tool_call(
     if !arguments.is_object() && !lifecycle {
         return invalid_params(id, "tools/call arguments must be an object");
     }
-    let arguments = bind_tool_context(method, arguments, invocation_context);
+    let arguments = match bind_tool_context(method, arguments, invocation_context) {
+        Ok(arguments) => arguments,
+        Err(error) => return invalid_params(id, error.to_string()),
+    };
     match tool_result(invoker, invocation_context, method, arguments, lifecycle).await {
         Ok(result) => tool_response(id, method, result),
         Err(message) => invalid_params(id, message),
@@ -373,7 +376,7 @@ fn bind_tool_context(
     method: &str,
     mut arguments: Value,
     invocation_context: &McpInvocationContext,
-) -> Value {
+) -> Result<Value> {
     enrich_memory_arguments(method, &mut arguments, invocation_context);
     if method == "papercuts" {
         enrich_papercut_arguments(&mut arguments, invocation_context);
@@ -382,15 +385,14 @@ fn bind_tool_context(
         enrich_sos_arguments(&mut arguments, invocation_context);
     }
     if method == "concerns" {
-        if let Ok(command) = concern_reporting::prepare(arguments.clone()) {
-            arguments = serde_json::to_value(command).expect("typed concern command serializable");
-        }
+        let command = concern_reporting::prepare(arguments)?;
+        arguments = serde_json::to_value(command).expect("typed concern command serializable");
     }
     if method == "traces" {
-        return json!({
+        return Ok(json!({
             "project_root": invocation_context.project_root,
             "query": arguments
-        });
+        }));
     }
     if matches!(method, "evals" | "work" | "concerns" | "delivery" | "audit") {
         arguments = json!({
@@ -402,7 +404,7 @@ fn bind_tool_context(
             "command":arguments
         });
     }
-    arguments
+    Ok(arguments)
 }
 
 fn supported_tool_method(name: &str) -> Option<&str> {
