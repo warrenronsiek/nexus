@@ -36,13 +36,26 @@ usage and integration guidance. `nexus setup` installs it and the linked skills
 for Codex and Claude. Load the relevant guide when integrating Nexus into other
 work; use `nexus-development` for changes to Nexus itself.
 
-The complete [Factorization skill](skills/factorization/SKILL.md) implements an
-annotated, language-adapted analysis system when explicitly invoked on a codebase.
-Its reference bundle is preserved under `skills/factorization/vendor/`, with
-integrity hashes in `UPSTREAM.json`. Installing the skill makes the procedure
-available; applying it must reconcile Nexus's existing feature map and complexity
-tools. Run its portable conformance suite with
-`python3 -B -m unittest discover -s skills/factorization/vendor/scripts -p test_metric_kernel.py`.
+## Factorization
+
+Use the versions pinned in `scripts/factorization-requirements.txt` with the
+Python 3.12 development environment. The existing analyzer exposes the source
+ledger and the acceptance check.
+
+```sh
+python3 scripts/complexity_analysis.py inventory
+python3 scripts/complexity_analysis.py analyze --scope feature:coordination
+python3 scripts/complexity_analysis.py check
+```
+
+Classify authored code and test support with the existing `@feature` headers
+and the precise per-file or per-symbol bindings in `factorization.toml`.
+Record genuinely shared responsibilities as capabilities and derive consumers
+from relationships. Fix missing or stale mappings when changing code. Compare
+rankings under the same contract, and trace high costs to source before
+proposing a refactor. Keep existing native gates and baselines intact. See the
+[measurement contract](docs/features/complexity-analysis.md#factorization)
+for dependency setup, scope selection, evidence and maintenance.
 
 Every code file must declare at least one `@feature` and matching `@spec` in its leading comment block. Symbols inherit those file annotations. Declare the small number of useful starting points with `@entrypoint`. Files that intentionally decode open-ended external values must also declare an explanatory `@boundary`.
 

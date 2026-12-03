@@ -81,3 +81,125 @@ The wrapper analyzes authored Rust, Python, TypeScript, and JavaScript selected 
 Normalized token similarity is a vibes check. Before abstraction, a reviewer must verify shared ownership, invariants, and reasons to change. Similar implementations with different invariants should remain separate and have that distinction recorded in review findings.
 
 Check mode evaluates only the strict near-copy predicate; normal review mode retains the complete advisory comparison report. Both use the same tokenization, source-span containment rules, sequence ratio, shingle containment, and committed thresholds. Enforcement caches token shingles and rejects a pair before sequence matching when its length-ratio upper bound or shingle containment proves it cannot reach the failure threshold. This preserves every gate violation while avoiding the expensive advisory all-pairs scan in hooks and CI. JSON reports identify `comparison` as `enforce` or `review`; omit `--check` for advisory candidates.
+
+## Factorization
+
+The factorization commands index all first-party source in the Git checkout
+and preserve its physical identity. The legacy BCA and near-copy policy still
+uses its existing invocation, rules, and baseline. Install the parser wheels
+alongside the CI-pinned BCA in a Python 3.12 environment.
+
+```sh
+python3.12 -m venv /tmp/nexus-analysis
+. /tmp/nexus-analysis/bin/activate
+python -m pip install big-code-analysis-cli==2.2.0 -r scripts/factorization-requirements.txt
+python scripts/complexity_analysis.py doctor
+python scripts/complexity_analysis.py inventory --format json
+python scripts/complexity_analysis.py extract --format json --output /tmp/nexus-index.json
+python scripts/complexity_analysis.py check
+python scripts/complexity_analysis.py lint
+```
+
+Source commands build a fresh index on every invocation. Put reports outside
+the checkout so they stay out of the working-source fingerprint. The captured
+index contains source tokens. Keep it in local storage.
+
+```sh
+python scripts/complexity_analysis.py analyze --scope repo --format json --output /tmp/nexus-current.json
+python scripts/complexity_analysis.py analyze --scope feature:coordination
+python scripts/complexity_analysis.py analyze --scope feature:coordination --depth 2 --direction outgoing
+python scripts/complexity_analysis.py analyze --scope file:src/lib.rs
+python scripts/complexity_analysis.py analyze --scope system:browser
+python scripts/complexity_analysis.py analyze --scope package:nexus-web
+python scripts/complexity_analysis.py analyze --scope test:coordination
+python scripts/complexity_analysis.py analyze --scope feature:coordination --allocation allocated
+python scripts/complexity_analysis.py rank --scope-kind feature --profile clone-excess
+python scripts/complexity_analysis.py rank --scope-kind file --profile nexus-cohesion-review
+python scripts/complexity_analysis.py rank --scope-kind file --profile nexus-lcom-review
+python scripts/complexity_analysis.py rank --profile residual-similarity
+python scripts/complexity_analysis.py compare --left feature:coordination --right feature:delivery-coordination
+python scripts/complexity_analysis.py explain size.mass --report /tmp/nexus-current.json
+python scripts/complexity_analysis.py diff --before /tmp/nexus-previous.json --after /tmp/nexus-current.json
+```
+
+### Source and relationship contract
+
+- `factorization.toml` defines eligible formats, inventory dispositions, tag
+  registries, sidecar bindings, and system selectors. The working inventory
+  includes tracked files and eligible untracked files. Gitlinks, symlinks,
+  build artifacts, generated files, documentation, and vendored inputs receive
+  a disposition and a rule. SQL from both migration directories is indexed
+  as schema. Existing checksums remain valid.
+- Ownership uses disjoint non-comment grammar tokens and a physical path plus
+  language-aware symbol identity. A container owns the tokens outside nested
+  units. Use a single language or representation group for detailed metric
+  comparisons. Expose source, test, tooling, schema, and configuration through
+  the corpus filter. Retain unit and mass coverage and inspect results within
+  the relevant corpus.
+- Feature annotations seed direct memberships. Scope selection uses the
+  classified feature set and leaves supporting tests under `test:FEATURE`.
+  Shared implementations carry capability labels. Use a qualified symbol
+  binding when a file default misidentifies what a declaration implements.
+- The graph indexes syntax-evidenced calls, imports, type uses, schema
+  references, and logical resource reads and writes where supported. Confirmed
+  edges use distinct source, target, and kind identities. Record dynamic or
+  ambiguous references explicitly. Dependency footprints follow resolved
+  relations with an explicit depth, direction, and edge-kind selection.
+  Compute cycle contributions on the whole graph before selecting a scope.
+- The output distinguishes working-source extraction, classification of the
+  observed units, and relationship resolution. Zero means a measured absence.
+  Unresolved references can make graph and state evidence partial even when
+  all eligible files and units are covered. A missing parser, source unit, or
+  required label is a coverage gap.
+
+### Metrics and policy
+
+The `analyze` report includes the existing Nexus preference score as
+`nexus.complexity` with its original weights and raw contributions. Complete
+legacy file selections retain their previous score. For a selected subset of
+a file, include only disjoint BCA spans that resolve to selected declarations.
+Report native coverage independently, including when a factorization adapter
+covers a file that has no legacy score. The native score uses inclusive
+measurement even when a report requests allocated factorization metrics.
+
+The report exposes three cohesion measurements. Tag mixing measures expected
+Jaccard distance between responsibility labels in a physical container.
+Structural disconnectedness measures the observed dependency and state
+components in a scope. For eligible receiver methods in a physical type
+implementation, `cohesion.lcom_ck` uses `max(P - Q, 0)`, where `P` counts
+pairs with disjoint instance-field sets and `Q` counts pairs with a shared
+instance field. The extractor uses direct receiver-field syntax. Results expose
+the measured methods, their owning type, and
+uncertain field accesses. A type needs at least two receiver methods.
+
+`factorization-analysis.toml` records the metric version, clone and
+compression representation, ranking configuration, and gate contract. The
+`nexus-cohesion-review` and `nexus-lcom-review` profiles order eligible
+scopes by the named cohesion measure and then the existing Nexus score.
+Inclusive feature scopes can share source units. Allocated totals divide a
+unit's additive charge equally across its direct features and retain explicitly
+classified shared-capability and unknown buckets. Set-valued and ratio metrics
+derive from their underlying inputs rather than summed ratios.
+
+Exact clones group equal owned callable token sequences of at least 48 tokens.
+Their excess mass is allocated to distinct physical occurrences. The existing
+near-copy detector remains available through the native check. Clone mass uses
+the exact callable representation. Compression removes shared physical units
+from both inputs, frames residual unit tokens, and compares both concatenation
+orders using the recorded zlib runtime and level. Pair ranking evaluates all
+unordered feature pairs under that contract.
+
+Built-in profiles include `largest-implementation`, `control-burden`,
+`control-density`, `clone-excess`, `cycle-burden`, `mixing-exposure`, and
+`residual-similarity`. Named metric profiles can set an ordered list of metric
+IDs and direction in `[rankings.NAME]`. Keep rank settings fixed when
+comparing revisions. Report hashes cover configuration, adapter code and
+toolchain. `diff` reports incompatible contracts explicitly.
+
+`check` exits 1 for factorization coverage or integrity findings. Command,
+configuration, and dependency failures exit 2. `lint` adds the existing BCA
+policy and translates its exit codes into these classes. The shared
+`scripts/check.sh` runs the native gate, reference tests and vectors,
+factorization tests and source-integrity check. CI uses the same command and
+pinned dependencies. Keep baselines explicit and update a measurement version
+and its fixtures when changing semantics.

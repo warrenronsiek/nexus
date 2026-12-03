@@ -1,0 +1,580 @@
+# @feature complexity-analysis
+# @spec docs/features/complexity-analysis.md
+config_version = 1
+
+[inventory]
+roots = ["."]
+working_files = "Include Git index paths and eligible working paths, even under unrecognized Git ignore rules."
+boundaries = "Account for symbolic links and submodules without following them. Known ignored artifact directories count as boundary records."
+
+[inventory.languages]
+".rs" = "rust"
+".elm" = "elm"
+".ts" = "typescript"
+".tsx" = "tsx"
+".js" = "javascript"
+".mjs" = "javascript"
+".cjs" = "javascript"
+".py" = "python"
+".kt" = "kotlin"
+".kts" = "kotlin"
+".sql" = "sql"
+".sh" = "bash"
+".css" = "css"
+".html" = "html"
+".toml" = "toml"
+".yaml" = "yaml"
+".yml" = "yaml"
+".json" = "json"
+".xml" = "xml"
+".gitignore" = "gitignore"
+".dockerignore" = "gitignore"
+".bcaignore" = "gitignore"
+Dockerfile = "dockerfile"
+pre-commit = "bash"
+post-commit = "bash"
+
+[inventory.language_corpora]
+sql = "schema"
+toml = "configuration"
+yaml = "configuration"
+json = "configuration"
+xml = "configuration"
+gitignore = "configuration"
+dockerfile = "configuration"
+
+[[inventory.corpora]]
+prefix = "tests/"
+corpus = "test"
+[[inventory.corpora]]
+prefix = "web/tests/"
+corpus = "test"
+[[inventory.corpora]]
+prefix = "pi-extension/tests/"
+corpus = "test"
+[[inventory.corpora]]
+prefix = "examples/koog-trace/src/test/"
+corpus = "test"
+[[inventory.corpora]]
+prefix = "src/persistence/schema/"
+corpus = "schema"
+[[inventory.corpora]]
+path = "src/persistence/schema.rs"
+corpus = "schema"
+[[inventory.corpora]]
+prefix = ".githooks/"
+corpus = "tooling"
+[[inventory.corpora]]
+prefix = ".github/workflows/"
+corpus = "tooling"
+[[inventory.corpora]]
+prefix = "scripts/"
+corpus = "tooling"
+[[inventory.corpora]]
+prefix = "examples/work-history/"
+corpus = "tooling"
+[[inventory.corpora]]
+path = "build.rs"
+corpus = "tooling"
+[[inventory.corpora]]
+path = "factorization.toml"
+corpus = "tooling"
+[[inventory.corpora]]
+path = "factorization-analysis.toml"
+corpus = "tooling"
+[[inventory.corpora]]
+path = "web/build.mjs"
+corpus = "tooling"
+[[inventory.corpora]]
+path = "web/vite.config.mjs"
+corpus = "tooling"
+
+[[inventory.dispositions]]
+id = "private-env"
+basename = ".env"
+disposition = "private"
+reason = "Developer-local environment contents may include credentials."
+[[inventory.dispositions]]
+id = "private-env-variants"
+basename_prefix = ".env."
+disposition = "private"
+reason = "Developer-local environment variants may include credentials."
+[[inventory.dispositions]]
+id = "private-secrets-directory"
+basename = "secrets"
+disposition = "private"
+reason = "Repository Git ignore policy identifies developer-local secret storage."
+[[inventory.dispositions]]
+id = "private-secret-file"
+suffix = ".secret"
+disposition = "private"
+reason = "Developer-local credential material."
+[[inventory.dispositions]]
+id = "private-state-db"
+suffix = ".db"
+disposition = "private"
+reason = "Local database contents are runtime state."
+[[inventory.dispositions]]
+id = "private-state-db-shm"
+suffix = ".db-shm"
+disposition = "private"
+reason = "Local SQLite runtime shared-memory state."
+[[inventory.dispositions]]
+id = "private-state-db-wal"
+suffix = ".db-wal"
+disposition = "private"
+reason = "Local SQLite runtime write-ahead log."
+[[inventory.dispositions]]
+id = "local-runtime-socket"
+suffix = ".sock"
+disposition = "private"
+reason = "Local runtime socket is a process boundary."
+[[inventory.dispositions]]
+id = "vendored-taste-skill"
+prefix = "vendor/taste-skill/"
+disposition = "vendor"
+reason = "External taste skill pinned by the Nexus interface skill."
+[[inventory.dispositions]]
+id = "vendored-factorization"
+prefix = "skills/factorization/vendor/"
+disposition = "vendor"
+reason = "Preserved reference distribution verified from skills/factorization/UPSTREAM.json."
+[[inventory.dispositions]]
+id = "web-bundle"
+prefix = "web/dist/"
+disposition = "generated"
+reason = "Locked Elm/Vite output and Rust embed manifest built by web/build.mjs."
+[[inventory.dispositions]]
+id = "rust-target"
+prefix = "target/"
+disposition = "generated"
+reason = "Cargo build products."
+[[inventory.dispositions]]
+id = "maven-target"
+prefix = "examples/koog-trace/target/"
+disposition = "generated"
+reason = "Koog example Maven build products."
+[[inventory.dispositions]]
+id = "elm-cache"
+prefix = "web/elm-stuff/"
+disposition = "generated"
+reason = "Elm compiler cache."
+[[inventory.dispositions]]
+id = "npm-dependencies"
+basename = "node_modules"
+disposition = "vendor"
+reason = "Installed npm dependencies; authored descriptors remain analyzed."
+[[inventory.dispositions]]
+id = "python-cache"
+basename = "__pycache__"
+disposition = "generated"
+reason = "Compiled Python bytecode cache."
+[[inventory.dispositions]]
+id = "python-bytecode"
+suffix = ".pyc"
+disposition = "generated"
+reason = "Compiled Python bytecode."
+[[inventory.dispositions]]
+id = "local-ide"
+prefix = ".idea/"
+disposition = "private"
+reason = "Personal IDE workspace state."
+[[inventory.dispositions]]
+id = "local-taste-skill"
+prefix = ".taste-skill/"
+disposition = "generated"
+reason = "Local interface design inspection output."
+[[inventory.dispositions]]
+id = "rust-lockfile"
+basename = "Cargo.lock"
+disposition = "generated"
+reason = "Cargo dependency resolution lock maintained from authored manifests."
+[[inventory.dispositions]]
+id = "npm-lockfile"
+basename = "package-lock.json"
+disposition = "generated"
+reason = "npm dependency resolution lock maintained from authored manifests."
+[[inventory.dispositions]]
+id = "documentation"
+suffix = ".md"
+disposition = "documentation"
+reason = "Project or skill prose and illustrative examples."
+[[inventory.dispositions]]
+id = "license"
+path = "LICENSE"
+disposition = "documentation"
+reason = "Project license text."
+[[inventory.dispositions]]
+id = "browser-fixtures"
+prefix = "web/tests/fixtures/"
+corpus = "test"
+disposition = "data"
+reason = "Captured and synthetic browser response values for tests."
+[[inventory.dispositions]]
+id = "service-fixtures"
+prefix = "tests/fixtures/"
+corpus = "test"
+disposition = "data"
+reason = "Synthetic service test inputs."
+[[inventory.dispositions]]
+id = "browser-icon"
+path = "web/src/select-chevron.svg"
+disposition = "data"
+reason = "Static SVG path consumed by the browser stylesheet."
+[[inventory.dispositions]]
+id = "factorization-reference-provenance"
+path = "skills/factorization/UPSTREAM.json"
+disposition = "data"
+reason = "Integrity hashes describing the supplied distribution."
+[[inventory.dispositions]]
+id = "factorization-parser-versions"
+path = "scripts/factorization-requirements.txt"
+corpus = "tooling"
+disposition = "data"
+reason = "Pinned versions provision the analysis parser as an external tool."
+
+[adapters]
+extractor = "scripts/factorization/extract.py"
+dependency_pins = "scripts/factorization-requirements.txt"
+mass_policy = "syntax.token.v1"
+mass_description = "Language-aware leaf tokens excluding whitespace and comments, attributed once to the nearest indexed definition or file region."
+identity = "Repository-relative path and language-qualified definition identity; source byte spans carry locations."
+relationships = "Explicit syntax evidence with resolved, possible, and unresolved targets; no inference of complete compiler resolution."
+programming_languages = ["rust", "elm", "typescript", "tsx", "javascript", "python", "kotlin", "bash"]
+declarative_languages = ["sql", "css", "html", "toml", "yaml", "json", "xml", "gitignore", "dockerfile"]
+
+[annotations]
+sources = ["docs/features/*.md", "source @feature and @spec headers", "factorization.toml annotation bindings"]
+merge = "File tags first, scoped path defaults next, and exact symbol directives last. Remove before add and reject same-precedence overlap."
+test_relation = "Native file feature declarations in test units seed tests_features independently from production ownership."
+taxonomy = "Existing canonical feature specification IDs, with a flat initial hierarchy."
+
+[annotations.registry.capabilities]
+"build.manifest" = "Native compiler, package-manager, or bundler build declarations."
+"process.capture" = "Bound and cancel subprocess output collection."
+"git.discovery" = "Resolve Git common-directory identity under bounded subprocess execution."
+"state.private-file" = "Create and atomically publish private runtime files."
+"credentials.file" = "Read and validate securely owned bearer-secret source files."
+"identity.stable-hash" = "Construct an opaque, delimiter-safe identity from ordered string parts."
+"decode.optional-hint" = "Normalize blank optional external hints to missing values."
+"browser.svg" = "Shared rendering, interaction, and accessibility utilities for SVG output."
+"browser.icons" = "Render the browser application's shared icon vocabulary."
+"repository.ignore-rules" = "Declare exclusions for repository, analyzer, or container build input."
+"protocol.mcp-frame" = "Read, write, and validate shared MCP transport frames."
+
+[annotations.registry.roles]
+domain = "Direct feature implementation and policy."
+adapter = "Transport, provider, persistence, or host integration boundary."
+library = "Shared technical implementation callable by multiple features."
+entrypoint = "A user-facing or tool-facing command and dispatch surface."
+orchestrator = "Composes feature operations with external workflows."
+schema = "Persistent schema declarations and changes."
+configuration = "Declarative application, build, and automation settings."
+tooling = "Development or operational automation."
+test = "Feature verification and scoped test support."
+
+[annotations.registry.systems]
+nexus-core = "Nexus CLI, daemon, service, and persistence backends."
+browser = "Elm/Vite viewer and the service-side browser transport."
+pi-extension = "TypeScript Pi host integration."
+koog-example = "Kotlin example of application agent tracing."
+repository-tooling = "Build, review, test, and distribution automation."
+
+[annotations.corpus_roles]
+production = "domain"
+test = "test"
+tooling = "tooling"
+schema = "schema"
+configuration = "configuration"
+
+[[annotations.roles]]
+path = "src/main.rs"
+role = "entrypoint"
+[[annotations.roles]]
+path = "src/bin/nexus-server.rs"
+role = "entrypoint"
+[[annotations.roles]]
+prefix = "src/runtime/"
+role = "adapter"
+[[annotations.roles]]
+prefix = "src/persistence/"
+role = "adapter"
+[[annotations.roles]]
+prefix = "src/main/"
+role = "orchestrator"
+[[annotations.roles]]
+prefix = "pi-extension/src/"
+role = "adapter"
+[[annotations.roles]]
+prefix = "examples/koog-trace/src/main/"
+role = "adapter"
+
+[[annotations.systems]]
+prefix = "src/"
+system = "nexus-core"
+[[annotations.systems]]
+prefix = "migrations/"
+system = "nexus-core"
+[[annotations.systems]]
+prefix = "postgres_migrations/"
+system = "nexus-core"
+[[annotations.systems]]
+prefix = "tests/"
+system = "nexus-core"
+[[annotations.systems]]
+path = "config.example.toml"
+system = "nexus-core"
+[[annotations.systems]]
+prefix = "src/runtime/server/browser/"
+system = "browser"
+[[annotations.systems]]
+path = "src/runtime/server/browser.rs"
+system = "browser"
+[[annotations.systems]]
+prefix = "web/"
+system = "browser"
+[[annotations.systems]]
+prefix = "pi-extension/"
+system = "pi-extension"
+[[annotations.systems]]
+prefix = "examples/koog-trace/"
+system = "koog-example"
+[[annotations.systems]]
+prefix = "examples/work-history/"
+system = "repository-tooling"
+[[annotations.systems]]
+prefix = "scripts/"
+system = "repository-tooling"
+[[annotations.systems]]
+prefix = ".githooks/"
+system = "repository-tooling"
+[[annotations.systems]]
+prefix = ".github/workflows/"
+system = "repository-tooling"
+[[annotations.systems]]
+path = "factorization.toml"
+system = "repository-tooling"
+[[annotations.systems]]
+path = "factorization-analysis.toml"
+system = "repository-tooling"
+[[annotations.systems]]
+path = "build.rs"
+system = "repository-tooling"
+[[annotations.systems]]
+path = "Cargo.toml"
+system = "repository-tooling"
+[[annotations.systems]]
+path = "Dockerfile"
+system = "repository-tooling"
+[[annotations.systems]]
+path = "docker-compose.yml"
+system = "nexus-core"
+
+[[annotations.bindings]]
+id = "cargo-build-definition"
+path = "Cargo.toml"
+origin = "inferred"
+evidence = "Cargo manifest declares Nexus packages, compilation features, and dependency variants."
+labels.capabilities.add = ["build.manifest"]
+[[annotations.bindings]]
+id = "browser-package-definition"
+path = "web/package.json"
+origin = "inferred"
+evidence = "Locked npm scripts and dependencies build and test the observability viewer."
+labels.features.set = ["observability-ui"]
+labels.capabilities.set = ["build.manifest"]
+[[annotations.bindings]]
+id = "browser-elm-definition"
+path = "web/elm.json"
+origin = "inferred"
+evidence = "Elm project settings define viewer sources, packages, and test dependencies."
+labels.features.set = ["observability-ui"]
+labels.capabilities.set = ["build.manifest"]
+[[annotations.bindings]]
+id = "browser-typescript-definition"
+path = "web/tsconfig.json"
+origin = "inferred"
+evidence = "Compiler settings and source includes control viewer TypeScript and Vite validation."
+labels.features.set = ["observability-ui"]
+labels.capabilities.set = ["build.manifest"]
+[[annotations.bindings]]
+id = "pi-package-definition"
+path = "pi-extension/package.json"
+origin = "inferred"
+evidence = "The npm descriptor registers the Pi extension and its test toolchain."
+labels.features.set = ["agent-memory", "usage-analytics"]
+labels.capabilities.set = ["build.manifest"]
+[[annotations.bindings]]
+id = "pi-typescript-definition"
+path = "pi-extension/tsconfig.json"
+origin = "inferred"
+evidence = "The TypeScript compiler settings type-check the Pi capture and memory integration."
+labels.features.set = ["agent-memory", "usage-analytics"]
+labels.capabilities.set = ["build.manifest"]
+[[annotations.bindings]]
+id = "repository-git-ignore"
+path = ".gitignore"
+origin = "inferred"
+evidence = "Root Git ignore rules account for build products, credentials, and local state."
+labels.capabilities.set = ["repository.ignore-rules"]
+[[annotations.bindings]]
+id = "repository-container-ignore"
+path = ".dockerignore"
+origin = "inferred"
+evidence = "Container context rules exclude local build and tool inputs."
+labels.capabilities.set = ["repository.ignore-rules"]
+[[annotations.bindings]]
+id = "repository-bca-ignore"
+path = ".bcaignore"
+origin = "inferred"
+evidence = "BCA ignore rules exclude compiled Rust and Python artifacts."
+labels.capabilities.set = ["repository.ignore-rules"]
+[[annotations.bindings]]
+id = "koog-maven-ignore"
+path = "examples/koog-trace/.gitignore"
+origin = "inferred"
+evidence = "The Koog example ignores Maven's generated output directory."
+labels.capabilities.set = ["repository.ignore-rules"]
+[[annotations.bindings]]
+id = "bound-process-capture"
+path = "src/process_capture.rs"
+origin = "inferred"
+evidence = "Multiple model and runtime paths use the common bounded reader and cancellation."
+labels.features.clear = true
+labels.capabilities.set = ["process.capture"]
+labels.roles.set = ["library"]
+[[annotations.bindings]]
+id = "git-common-directory"
+path = "src/git_process.rs"
+origin = "inferred"
+evidence = "Configuration, coordination, and installation call the same Git common-directory query."
+labels.features.clear = true
+labels.capabilities.set = ["git.discovery"]
+labels.roles.set = ["library"]
+[[annotations.bindings]]
+id = "private-file-state"
+path = "src/private_state.rs"
+origin = "inferred"
+evidence = "Setup and runtime use common restrictive permissions and atomic file replacement."
+labels.features.clear = true
+labels.capabilities.set = ["state.private-file"]
+labels.roles.set = ["library"]
+[[annotations.bindings]]
+id = "credential-file-read"
+path = "src/secret_file.rs"
+origin = "inferred"
+evidence = "Shared file ownership checks and bearer-secret validation supply configuration and runtime callers."
+labels.features.clear = true
+labels.capabilities.set = ["credentials.file"]
+labels.roles.set = ["library"]
+[[annotations.bindings]]
+id = "stable-id-hashing"
+path = "src/identity.rs"
+origin = "inferred"
+evidence = "Length-framed hash primitive supports work history and usage analytics."
+labels.features.clear = true
+labels.capabilities.set = ["identity.stable-hash"]
+labels.roles.set = ["library"]
+[[annotations.bindings]]
+id = "blank-hint-normalization"
+path = "src/optional_hint.rs"
+origin = "inferred"
+evidence = "A single optional string deserializer provides common normalization for companion and work payloads."
+labels.features.clear = true
+labels.capabilities.set = ["decode.optional-hint"]
+labels.roles.set = ["library"]
+[[annotations.bindings]]
+id = "shared-browser-svg"
+path = "web/src/chart-svg.ts"
+origin = "inferred"
+evidence = "Chart renderers share attribute, focus, keyboard activation, and element helpers."
+labels.features.clear = true
+labels.capabilities.set = ["browser.svg"]
+labels.roles.set = ["library"]
+[[annotations.bindings]]
+id = "shared-browser-icons"
+path = "web/src/Icon.elm"
+origin = "inferred"
+evidence = "Shared Lucide icon renderer is used across browser views."
+labels.features.clear = true
+labels.capabilities.set = ["browser.icons"]
+labels.roles.set = ["library"]
+
+[[annotations.bindings]]
+id = "work-waterfall-scroll"
+path = "web/src/chart-svg.ts"
+symbol = "reveal"
+origin = "inferred"
+evidence = "Uses waterfall-specific scroll container and selected flow-node selectors."
+labels.features.set = ["observability-ui", "work-history"]
+labels.capabilities.clear = true
+labels.roles.set = ["domain"]
+defaults.features.set = ["observability-ui", "work-history"]
+defaults.capabilities.clear = true
+defaults.roles.set = ["domain"]
+[[annotations.bindings]]
+id = "mcp-frame-reader"
+path = "src/runtime/mcp.rs"
+symbol = "next_stdio_frame"
+origin = "inferred"
+evidence = "Reads and bounds the shared JSON-RPC frame before product-tool dispatch."
+labels.features.set = ["runtime"]
+labels.capabilities.set = ["protocol.mcp-frame"]
+[[annotations.bindings]]
+id = "mcp-memory-context"
+path = "src/runtime/mcp.rs"
+symbol = "enrich_memory_arguments"
+origin = "inferred"
+evidence = "Binds memory requests to the actual project's observed session and agent."
+labels.features.set = ["agent-memory", "runtime"]
+[[annotations.bindings]]
+id = "mcp-sos-context"
+path = "src/runtime/mcp.rs"
+symbol = "enrich_sos_arguments"
+origin = "inferred"
+evidence = "Applies session and project context to SOS request arguments."
+labels.features.set = ["runtime", "sos"]
+[[annotations.bindings]]
+id = "browser-audit-execution-focus"
+path = "web/src/Main.elm"
+symbol = "focusAuditExecutions"
+origin = "inferred"
+evidence = "Selects the audit execution control and emits its dedicated focus message."
+labels.features.set = ["audit-registry", "observability-ui"]
+defaults.features.set = ["audit-registry", "observability-ui"]
+[[annotations.bindings]]
+id = "browser-trace-scope-controls"
+path = "web/src/Main.elm"
+symbol = "traceControls"
+origin = "inferred"
+evidence = "Renders the application-trace scope controls against trace-status evidence."
+labels.features.set = ["agent-traces", "observability-ui"]
+[[annotations.bindings]]
+id = "browser-work-session-renderer"
+path = "web/src/Main.elm"
+symbol = "sessionView"
+origin = "inferred"
+evidence = "Renders work timeline navigation, selected session and source evidence."
+labels.features.set = ["observability-ui", "work-history"]
+defaults.features.set = ["observability-ui", "work-history"]
+
+[scopes]
+selectors = ["repo", "unit", "file", "module", "package", "feature", "capability", "system", "test"]
+corpora = ["production", "test", "tooling", "schema", "configuration"]
+default_corpus = "all-first-party"
+default_package = "nexus"
+default_mode = "direct"
+footprint_edge_kinds = ["calls", "imports", "type_uses", "reads", "writes", "schema_references"]
+footprint_direction = "outgoing"
+footprint_depth = 0
+footprint_external_boundary = "stop"
+
+[[scopes.packages]]
+prefix = "web/"
+package = "nexus-web"
+[[scopes.packages]]
+prefix = "pi-extension/"
+package = "nexus-pi-extension"
+[[scopes.packages]]
+prefix = "examples/koog-trace/"
+package = "koog-trace-adapter"
