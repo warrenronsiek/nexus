@@ -91,22 +91,22 @@ their contracts. `nexus-pr-management` covers PR shepherds, original contributio
 provenance, rollout observations, and remediation handoffs. References and
 cross-skill links resolve within the installed
 library; source-development commands explicitly require a Nexus checkout.
-Installation tests compare the complete source skill resource tree with both
-host installations so a new reference cannot be omitted from the bundle.
+Installation tests compare the complete source skill resource tree across
+supported host installations so a new reference cannot be omitted from the bundle.
 
 The library includes `code-architect` for immutable transformations, explicit
 domain types, and deep interfaces, with Rust-specific guidance in its
 `references/rust.md`, plus `code-complexity-analysis` for structural measurement
 and interpretation. Both are discoverable through `nexus` and
-`nexus-development`, installed for Codex and Claude, and refreshed with the other
+`nexus-development`, installed for Codex, Claude, and Antigravity (`~/.gemini/config/skills` or `AGY_CONFIG_DIR`), and refreshed with the other
 bundled resources. Setup removes the retired `functional-rust/SKILL.md`
-activation from both hosts while preserving adjacent personal notes and other
+activation from each host skill tree while preserving adjacent personal notes and other
 user resources. Only known retired file paths are removed; missing files are
 normal on repeated setup, while other removal errors are reported. Installation
 tests cover the migration, complete new resource content, preserved personal
 files, repeat setup, and a removal failure that retains directory contents.
 
-Setup installs the complete portable `factorization` skill for both hosts. Its
+Setup installs the complete portable `factorization` skill for supported hosts. Its
 root `SKILL.md` loads `vendor/SKILL.md`, and its host metadata points to the
 vendored icon. All 13 upstream files retain their original bytes and relative
 layout under `skills/factorization/vendor/`, including the workflow, five
@@ -123,10 +123,10 @@ The Nexus guide routes explicit Factorization implementation requests to that
 loader. Invoking the skill for a supplied repository starts its complete
 annotation, extraction, measurement, reporting, and validation workflow. Machine
 setup only distributes the package. Installation regression tests verify the
-complete tree on both hosts, refresh stale loader and nested kernel contents,
+complete tree across supported hosts, refresh stale loader and nested kernel contents,
 and preserve adjacent personal notes across repeated setup.
 
-Setup also installs `nexus-work-history` for Codex and Claude, including its
+Setup also installs `nexus-work-history` for Codex, Claude, and Antigravity, including its
 integration and host-adapter references and the canonical `work-capture.sh` and
 `nexus-work-github.py` sources under the installed skill's `scripts/` directory.
 The helpers remain maintained in the repository's top-level `scripts/`; setup
@@ -136,7 +136,7 @@ caller-owned execution, nested identity, qualified timing, metadata privacy, and
 fail-open hooks. Isolated installation tests exercise the bundled shell helper's
 exactly-once fallback, preserved output/exit status, and runnable Python adapter.
 
-`setup_machine` and `install_repository` in `src/installation.rs` are the onboarding entry points. `src/installation_assets.rs` contains the embedded skill and Pi module inventories; setup installs all named skills and their references. Setup is idempotent: skill and Pi-extension contents are replaced only when different, the named MCP registration is refreshed, and generated Nexus hook entries replace only prior Nexus entries. Repository installation never overwrites an existing `nexus.toml`. Both entry points load typed client configuration before touching persistence: local mode opens and migrates SQLite, while remote mode reports remote storage and creates no local database. The generated host integration is transport-neutral because `nexus mcp` and the session-end command both use the centralized configured client. An explicit setup configuration path is retained in both installed commands and Pi's generated launch context, and every MCP argv names its host so process-bound memory and papercut provenance remains accurate.
+`setup_machine` and `install_repository` in `src/installation.rs` are the onboarding entry points. `src/installation_assets.rs` contains the embedded skill and Pi module inventories; setup installs all named skills and their references. Setup is idempotent: skill and Pi-extension contents are replaced only when different, the named MCP registration is refreshed, and generated Nexus hook entries replace only prior Nexus entries (including the named `nexus` block in Antigravity's `hooks.json`). Repository installation never overwrites an existing `nexus.toml`. Both entry points load typed client configuration before touching persistence: local mode opens and migrates SQLite, while remote mode reports remote storage and creates no local database. The generated host integration is transport-neutral because `nexus mcp` and the session-end command both use the centralized configured client. An explicit setup configuration path is retained in both installed commands and Pi's generated launch context, and every MCP argv names its host so process-bound memory and papercut provenance remains accurate.
 
 The source bootstrap entry point is `./scripts/install.sh`. Source builds require Rust 1.88 or newer. The script installs with Cargo's locked dependency graph into `NEXUS_INSTALL_ROOT`, `CARGO_HOME`, or the normal `~/.cargo` prefix in that order, then calls the installed binary's `nexus setup` command. Subsequent updates use verified release assets through `nexus update`; they require neither this checkout nor a Rust build.
 

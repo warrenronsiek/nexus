@@ -21,7 +21,9 @@ use serde::Deserialize;
 
 #[derive(Debug, Deserialize)]
 struct HostEventInput {
+    #[serde(alias = "conversationId")]
     session_id: String,
+    #[serde(alias = "hookEventName")]
     hook_event_name: String,
     #[serde(default)]
     cwd: Option<String>,
@@ -31,7 +33,11 @@ struct HostEventInput {
     turn_id: Option<String>,
     #[serde(default)]
     request_id: Option<String>,
-    #[serde(default, deserialize_with = "crate::optional_hint::deserialize")]
+    #[serde(
+        default,
+        alias = "modelName",
+        deserialize_with = "crate::optional_hint::deserialize"
+    )]
     model: Option<String>,
     #[serde(default)]
     agent_id: Option<String>,
@@ -86,7 +92,7 @@ pub fn host_event_with_title(host: &str, bytes: &[u8], title: Option<&str>) -> R
 }
 
 fn decode_input(host: &str, bytes: &[u8]) -> Result<HostEventInput> {
-    if !matches!(host, "codex" | "claude") {
+    if !matches!(host, "codex" | "claude" | "agy") {
         bail!("unsupported host adapter");
     }
     if bytes.len() > 1024 * 1024 {
@@ -296,8 +302,8 @@ fn request_event(input: &HostEventInput, capture: &mut HostCapture, host: &str) 
 fn response_outcome(host: &str, event: &str) -> Result<WorkOutcome> {
     match (host, event) {
         (_, "Stop") => Ok(WorkOutcome::Unknown),
-        ("codex", "Interrupt") => Ok(WorkOutcome::Canceled),
-        ("claude", "StopFailure") => Ok(WorkOutcome::InfrastructureError),
+        ("codex" | "agy", "Interrupt") => Ok(WorkOutcome::Canceled),
+        ("claude" | "agy", "StopFailure") => Ok(WorkOutcome::InfrastructureError),
         _ => bail!("unsupported host terminal event"),
     }
 }

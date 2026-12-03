@@ -49,6 +49,7 @@ mod reconciliation;
 mod tool_definitions;
 mod work_schema;
 use hook_output::{add_hook_context, hook_text};
+pub(crate) use hook_output::{pre_tool_advisory_text, prompt_injection_text, PromptGuidance};
 #[cfg(test)]
 use reconciliation::MAX_ACTIVE_CLIENT_SESSIONS;
 use reconciliation::{spawn_remote_reconciler, ConfiguredInvoker};

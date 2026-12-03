@@ -115,10 +115,10 @@ impl ToolIntentExtractor {
             Self::Edit
         } else if name.contains("delete") || name.contains("remove_file") {
             Self::SinglePath(Operation::Delete)
-        } else if name == "bash"
-            || name == "shell"
-            || name == "exec_command"
-            || name.ends_with("__bash")
+        } else if matches!(
+            name.as_str(),
+            "bash" | "shell" | "exec_command" | "run_command"
+        ) || name.ends_with("__bash")
         {
             Self::Shell
         } else {
@@ -231,7 +231,7 @@ fn extract_edit(input: &Value) -> Vec<PathIntent> {
 }
 
 fn path_value(input: &Value) -> Option<String> {
-    ["file_path", "path", "file", "filename"]
+    ["file_path", "path", "Path", "file", "filename"]
         .into_iter()
         .find_map(|key| input.get(key).and_then(Value::as_str).map(str::to_owned))
 }
@@ -357,6 +357,7 @@ fn shell_command(input: &Value) -> Option<&str> {
     input
         .get("cmd")
         .or_else(|| input.get("command"))
+        .or_else(|| input.get("CommandLine"))
         .and_then(Value::as_str)
         .or_else(|| input.as_str())
 }

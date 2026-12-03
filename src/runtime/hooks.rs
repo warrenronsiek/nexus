@@ -2,6 +2,10 @@
 // @spec docs/features/runtime.md
 // @entrypoint session_end
 // @boundary dynamic-json
+#[path = "agy_hook.rs"]
+mod agy_hook;
+pub use agy_hook::agy_hook;
+
 use super::bounded_io;
 use super::client::NexusClient;
 use crate::config::LoadedConfig;

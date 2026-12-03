@@ -14,6 +14,7 @@ use std::path::Path;
 pub enum Host {
     Codex,
     Claude,
+    Agy,
 }
 
 impl Host {
@@ -21,6 +22,7 @@ impl Host {
         match self {
             Self::Codex => "codex",
             Self::Claude => "claude",
+            Self::Agy => "agy",
         }
     }
 }
@@ -32,10 +34,12 @@ pub fn instructions(host: Host, executable: &Path, explicit_config: Option<&Path
         Host::Claude => {
             format!("claude mcp add --transport stdio --scope user nexus -- {invocation}")
         }
+        Host::Agy => format!("agy mcp add nexus -- {invocation}"),
     };
     let settings_path = match host {
         Host::Codex => "~/.codex/hooks.json",
         Host::Claude => "~/.claude/settings.json",
+        Host::Agy => "~/.gemini/config/hooks.json",
     };
     json!({
         "host":host.name(),
@@ -47,6 +51,9 @@ pub fn instructions(host: Host, executable: &Path, explicit_config: Option<&Path
 }
 
 pub fn hook_configuration(host: Host, executable: &Path, explicit_config: Option<&Path>) -> Value {
+    if host == Host::Agy {
+        return agy_hook_configuration(executable, explicit_config);
+    }
     let agent = host.name();
     let turn_id = turn_id(host);
     let mut hooks = serde_json::Map::new();
@@ -132,9 +139,28 @@ fn shell_command(arguments: &[OsString]) -> String {
 
 fn turn_id(host: Host) -> &'static str {
     match host {
-        Host::Codex => "${turn_id}",
+        Host::Codex | Host::Agy => "${turn_id}",
         Host::Claude => "${prompt_id}",
     }
+}
+
+fn agy_hook_configuration(executable: &Path, explicit_config: Option<&Path>) -> Value {
+    let mut arguments = nexus_command_arguments(executable, explicit_config);
+    arguments.push(OsString::from("hook-agy"));
+    let handler = json!({
+        "type": "command",
+        "command": shell_command(&arguments),
+        "timeout": 5
+    });
+    json!({
+        "nexus": {
+            "SessionStart": [handler.clone()],
+            "PreInvocation": [handler.clone()],
+            "PreToolUse": [{"matcher": "*", "hooks": [handler.clone()]}],
+            "PostToolUse": [{"matcher": "*", "hooks": [handler.clone()]}],
+            "Stop": [handler]
+        }
+    })
 }
 
 fn mcp_hook(tool: &str, input: Value) -> Value {
@@ -231,6 +257,19 @@ mod tests {
                 }
             }
         }
+        let agy = hook_configuration(Host::Agy, Path::new("/opt/nexus"), None);
+        for (event, entries) in agy["nexus"].as_object().unwrap() {
+            let first = &entries.as_array().unwrap()[0];
+            let handler = first
+                .get("hooks")
+                .and_then(|hooks| hooks.get(0))
+                .unwrap_or(first);
+            let timeout = handler["timeout"].as_f64().unwrap();
+            assert!(
+                timeout > budget,
+                "agy {event} timeout {timeout}s <= {budget}s"
+            );
+        }
     }
 
     #[test]
@@ -265,7 +304,7 @@ mod tests {
 
     #[test]
     fn host_registration_attributes_simple_memory_writes_without_session_correlation() {
-        for host in [Host::Codex, Host::Claude] {
+        for host in [Host::Codex, Host::Claude, Host::Agy] {
             let generated = instructions(host, Path::new("/opt/nexus"), None);
             let command = generated["registration_command"].as_str().unwrap();
             assert!(

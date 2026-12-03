@@ -22,13 +22,14 @@ nexus config check
 nexus doctor
 ```
 
-`setup` installs bundled skills into both Codex and Claude skill directories,
-registers the `nexus` MCP companion and merges lifecycle hooks for installed
-Codex/Claude hosts, and installs headless Pi capture when Pi is present. Ordinary agent setup requires
-at least one of Codex or Claude; viewer credential setup and `--refresh` also
-support headless machines. Rerunning refreshes bundled resources and
-preserves unrelated host settings and adjacent user files. Use `CODEX_HOME` or
-`CLAUDE_CONFIG_DIR` when those hosts use nondefault configuration directories.
+`setup` installs bundled skills into the Codex, Claude, and Antigravity (`agy`)
+skill directories, registers the `nexus` MCP companion and merges lifecycle hooks
+for installed Codex, Claude, and Antigravity hosts, and installs headless Pi
+capture when Pi is present. Ordinary agent setup requires at least one of Codex,
+Claude, or Antigravity; viewer credential setup and `--refresh` also support
+headless machines. Rerunning refreshes bundled resources and preserves unrelated
+host settings and adjacent user files. Use `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, or
+`AGY_CONFIG_DIR` when those hosts use nondefault configuration directories.
 
 `install` creates `nexus.toml` in Git's common directory, shared by worktrees,
 without overwriting an existing file. Both commands initialize SQLite only for
@@ -169,11 +170,12 @@ The path can still be layered with repository configuration at invocation time.
 ## Fit the caller's integration
 
 Prefer `nexus setup` over hand-maintained registration JSON. `nexus integrate
-codex` and `nexus integrate claude` print registration and hook fragments for
-managed installations; merge their hooks instead of replacing unrelated ones.
-The generated hooks observe prompt, tool-start/completion/failure where the host
-supports them, and session end. Session end uses a command hook because MCP may
-already be gone. Advisories provide context and never approve, deny, or rewrite
+codex`, `nexus integrate claude`, and `nexus integrate agy` print registration and
+hook fragments for managed installations; merge their hooks instead of replacing
+unrelated ones. The generated hooks observe prompt, tool-start/completion/failure
+where the host supports them, and session/turn boundaries. Session end and
+Antigravity lifecycle events use command hooks while preserving non-blocking
+advisory behavior: advisories provide context and never approve, deny, or rewrite
 the caller's operation.
 
 For a custom MCP client, discover the installed tool schemas and resources.
