@@ -21,8 +21,11 @@ from operator import attrgetter
 from pathlib import Path
 from typing import Mapping, Sequence
 
-import feature_map
-import rust_structure
+if __package__ == "scripts":
+    from . import feature_map, rust_structure
+else:
+    import feature_map
+    import rust_structure
 
 ANALYZABLE_SUFFIXES = {".js", ".jsx", ".mjs", ".py", ".rs", ".ts", ".tsx"}
 BCA_METRICS = "cognitive,cyclomatic,lloc,nargs,nexits,nom,tokens,halstead,mi,abc"
@@ -581,7 +584,11 @@ def print_text(
 
 
 def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        epilog="For repository factorization, run inventory, doctor, extract, check, analyze, "
+        "rank, compare, diff, lint or explain with --help.",
+    )
     parser.add_argument("--root", type=Path, default=Path.cwd())
     scope = parser.add_mutually_exclusive_group()
     scope.add_argument("--feature")
@@ -616,8 +623,15 @@ def report_document(scope: str, purpose: AnalysisPurpose, units: Sequence[UnitMe
     }
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    arguments = parse_args(argv)
+def legacy_scope(arguments: argparse.Namespace) -> str:
+    if arguments.feature is not None:
+        return f"feature:{arguments.feature}"
+    if arguments.path is not None:
+        return f"path:{arguments.path}"
+    return "repository"
+
+
+def legacy_main(arguments: argparse.Namespace) -> int:
     root = arguments.root.resolve()
     try:
         policy = load_policy(root)
@@ -627,18 +641,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         units = selected_units(root, paths, policy.ranking, arguments.symbol)
         purpose = AnalysisPurpose.ENFORCE if arguments.check else AnalysisPurpose.REVIEW
         candidates = find_repetition(root, units, policy.repetition, purpose)
-        violations = [
-            candidate
-            for candidate in candidates
-            if candidate.breaches(policy.repetition.fail_similarity)
-        ]
-        scope = (
-            f"feature:{arguments.feature}"
-            if arguments.feature is not None
-            else f"path:{arguments.path}"
-            if arguments.path is not None
-            else "repository"
-        )
+        scope = legacy_scope(arguments)
         if arguments.format == "json":
             print(json.dumps(report_document(scope, purpose, units, candidates, policy), indent=2))
         else:
@@ -646,14 +649,27 @@ def main(argv: Sequence[str] | None = None) -> int:
             print_text(scope, units, candidates, arguments.limit, policy.ranking)
 
         bca_status = run_bca_check(root, paths) if arguments.check else 0
-        if bca_status == 1:
-            return 1
-        if arguments.check and (violations or bca_status in range(2, 6)):
+        if bca_status != 1 and arguments.check and (
+            any(candidate.breaches(policy.repetition.fail_similarity) for candidate in candidates)
+            or bca_status in range(2, 6)
+        ):
             return 2
         return bca_status
     except (AnalysisError, json.JSONDecodeError, OSError, tomllib.TOMLDecodeError) as error:
         print(f"complexity analysis failed: {error}", file=sys.stderr)
         return 1
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    if __package__ == "scripts":
+        from .factorization.cli import COMMANDS, main as factorization_main
+    else:
+        from factorization.cli import COMMANDS, main as factorization_main
+
+    supplied = list(sys.argv[1:] if argv is None else argv)
+    if supplied and supplied[0] in COMMANDS:
+        return factorization_main(supplied)
+    return legacy_main(parse_args(supplied))
 
 
 if __name__ == "__main__":

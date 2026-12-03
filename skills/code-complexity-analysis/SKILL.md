@@ -35,6 +35,21 @@ prefer an existing project adapter or run `bca metrics --format json <paths>`.
 Resolve feature tags to paths first; BCA does not own a repository's feature map.
 An unavailable analyzer is a tooling failure, not a clean report.
 
+## Measure the complete Nexus checkout
+
+Use the factorization subcommands on the same entry point. Start with
+`inventory` and `check`. Use `analyze --scope feature:coordination` for
+direct implementation, `analyze --scope system:browser` for a complete
+surface. The analysis includes the existing Nexus score, responsibility
+mixing, structural disconnectedness, and available CK-style LCOM evidence.
+Use `rank --scope-kind file --profile nexus-cohesion-review` to order
+comparable files by mixing exposure and then the existing Nexus score.
+Use `compare` for pair evidence and save `--format json` reports for
+`diff` and `explain`. Read
+[the measurement contract](../../docs/features/complexity-analysis.md#factorization)
+for dependency pins, coverage and maintenance. The source checkout owns the
+tools and configuration.
+
 ## Interpret the objective
 
 `complexity.toml` owns the configurable ranking weights. Read the report's actual

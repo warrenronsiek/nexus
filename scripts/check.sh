@@ -42,6 +42,9 @@ nexus_work_exec lint.feature-map "Feature annotations" "${python_command}" scrip
 nexus_work_exec lint.complexity "Complexity policy" "${python_command}" scripts/complexity_analysis.py --check
 nexus_work_exec test.python "Python tooling tests" "${python_command}" -m unittest tests/test_audit_check.py tests/test_feature_map.py tests/test_complexity_analysis.py tests/test_work_github.py tests/test_release_manifest.py tests/test_compose_management.py tests/test_update_script.py
 nexus_work_exec test.factorization "Factorization reference conformance" "${python_command}" -B -m unittest discover -s skills/factorization/vendor/scripts -p test_metric_kernel.py
+nexus_work_exec test.factorization-vectors "Factorization numerical vectors" "${python_command}" -B skills/factorization/vendor/scripts/metric_kernel.py --check-vectors skills/factorization/vendor/assets/metric-vectors.json
+nexus_work_exec test.factorization-index "Factorization integration tests" "${python_command}" -B -m unittest discover -s tests -p 'test_factorization_*.py'
+nexus_work_exec lint.factorization "Factorization source coverage and index integrity" "${python_command}" -B scripts/complexity_analysis.py check
 nexus_work_exec test.capture "Pi capture validation" scripts/check-pi-extension.sh
 nexus_work_exec test.web "Browser UI validation" scripts/check-web.sh
 nexus_work_exec test.docker-health "Docker health checks" scripts/test-docker-healthcheck.sh

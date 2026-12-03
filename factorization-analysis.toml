@@ -1,0 +1,42 @@
+# @feature complexity-analysis
+# @spec docs/features/complexity-analysis.md
+metric_version = "1"
+
+[clones]
+minimum_tokens = 48
+normalization = "exact-owned-callable-tokens-v1"
+overlap = "conservative-disjoint-ownership"
+
+[compression]
+codec = "zlib"
+level = 9
+framing = "vendored-reference-v1"
+minimum_payload_bytes = 64
+candidate_policy = "all-unordered-feature-pairs"
+
+[rankings.control-burden]
+question = "Which scopes own the most control decisions?"
+order = ["-control.decisions", "-size.mass"]
+partial = "separate"
+
+[rankings.nexus-cohesion-review]
+question = "Which scopes combine responsibility mixing with high Nexus structural cost?"
+order = ["-tag.mixing_exposure", "-nexus.complexity"]
+partial = "separate"
+
+[rankings.nexus-lcom-review]
+question = "Which scopes contain high instance-state LCOM alongside high Nexus structural cost?"
+order = ["-cohesion.lcom_ck", "-nexus.complexity"]
+partial = "separate"
+
+[quality]
+require_classification = true
+require_extraction = true
+legacy_policy = "bca.toml"
+legacy_baseline = ".bca-baseline.toml"
+
+[outputs]
+version = "1"
+encoding = "UTF-8"
+fingerprint = "sha256-canonical-json"
+source_cache = "none-fresh-index-per-command"
