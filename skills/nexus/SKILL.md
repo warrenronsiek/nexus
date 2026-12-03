@@ -65,6 +65,13 @@ transformations, explicit domain types, typed dispatch, and deep interfaces. Use
 structural cost of designs. Use [tdd](../tdd/SKILL.md) to verify behavior changes
 and [code-deletion](../code-deletion/SKILL.md) to review obsolete implementation paths.
 
+Use [factorization](../factorization/SKILL.md) when explicitly asked to implement
+repository-wide annotations, static measurements, configurable rankings, and
+analysis checks in a supplied codebase. Its loader opens the complete portable
+workflow, references, assets, and mathematical conformance suite. Machine setup
+distributes that package; an explicit implementation request starts its full
+repository rollout.
+
 ## Connect capabilities without collapsing their meaning
 
 An existing coding flow can use coordination while editing, memory for a

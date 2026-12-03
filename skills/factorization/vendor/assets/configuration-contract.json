@@ -1,0 +1,23 @@
+{
+  "artifact_kind": "implementation_checklist_not_runtime_config",
+  "contract_version": "1.0.0",
+  "instructions": "Create and validate a repository-owned configuration that resolves each section. Choose paths and defaults from the actual repository. Record choices and versions; do not leave this checklist as the implementation.",
+  "required_sections": {
+    "inventory": ["source roots", "eligible tracked and working files", "file dispositions", "precise exclusions with reasons", "generated and vendored policy", "symlink and submodule policy"],
+    "adapters": ["language and parser versions", "unit kinds", "stable source identities", "disjoint source-span ownership", "mass family and unit", "decision and nesting semantics", "supported relationship kinds", "resolution and unsupported-construct statuses"],
+    "annotations": ["storage and merge policy", "feature registry", "capability registry", "role registry", "per-namespace inherit/replace/add/remove/clear behavior", "taxonomy hierarchy resolution", "tests_features relation", "inference provenance", "classification and coverage rules"],
+    "scopes": ["unit/file/module/package selectors", "feature and capability selectors", "explicit systems/services", "direct versus dependency footprint", "dependency traversal depth and direction", "edge kinds", "external boundary"],
+    "relationships": ["typed directed edge identity", "resolved versus possible/unresolved edges", "external nodes", "graph granularity", "cycle self-loop policy", "logical database/resource identities", "read/write/access precision"],
+    "clones": ["token or AST normalization", "normalization version", "minimum common mass", "exact or approximate detector semantics", "family construction", "distinct source occurrences", "nested and overlapping occurrence allocation", "attribution to units"],
+    "compression": ["input representation", "annotation/comment normalization", "length framing", "codec name and version", "codec settings and dictionary/window", "source identity exclusion", "deterministic order and symmetrization", "empty/small residual policy", "candidate pruning and pair cap accounting"],
+    "metrics": ["metric registry versions", "required inputs", "units and domains", "formulas", "applicability", "zero/null/partial statuses", "aggregation kind", "inclusive and allocated attribution", "language comparability groups"],
+    "rankings": ["named question", "scope kind", "profile formula or lexicographic order", "direction", "fixed normalization and parameters", "coverage and applicability eligibility", "zero denominator policy", "deterministic tie-breaking", "no automatic rescaling"],
+    "quality": ["annotation integrity rules", "native lint/type/quality tools", "structural rules and thresholds", "finding fingerprints", "existing-findings baseline", "baseline modification command", "no-regression policy", "infrastructure failure exit codes"],
+    "outputs": ["JSON schema version", "human-readable report", "input source and working-tree fingerprints", "configuration/taxonomy/adapter hashes", "evidence and contribution locations", "coverage counts and mass", "exclusions and unavailable metrics", "cache invalidation rules", "snapshot compatibility checks"],
+    "operations": ["documented commands and task runner", "clean-checkout dependency setup", "incremental and full analysis", "CI baseline source", "timeout/resource behavior", "agent documentation location", "update and migration procedure"]
+  },
+  "ranking_policy": {
+    "required_without_user_weights": "Provide raw-metric and named lexicographic profiles with explicit direction. For example, rank features by descending clone.excess_mass with stable scope ID tie-breaking, and separately by control.decisions / size.mass when mass is positive and comparable.",
+    "optional_configured_composites": "Implement expressions such as sum(w_j * phi_j(metric_j)) or positive_gain / (epsilon + lambda * connectivity) only with explicit versioned parameters, units, and domain checks. Do not claim universal optimal weights."
+  }
+}

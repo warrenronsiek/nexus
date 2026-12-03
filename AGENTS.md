@@ -36,6 +36,14 @@ usage and integration guidance. `nexus setup` installs it and the linked skills
 for Codex and Claude. Load the relevant guide when integrating Nexus into other
 work; use `nexus-development` for changes to Nexus itself.
 
+The complete [Factorization skill](skills/factorization/SKILL.md) implements an
+annotated, language-adapted analysis system when explicitly invoked on a codebase.
+Its reference bundle is preserved under `skills/factorization/vendor/`, with
+integrity hashes in `UPSTREAM.json`. Installing the skill makes the procedure
+available; applying it must reconcile Nexus's existing feature map and complexity
+tools. Run its portable conformance suite with
+`python3 -B -m unittest discover -s skills/factorization/vendor/scripts -p test_metric_kernel.py`.
+
 Every code file must declare at least one `@feature` and matching `@spec` in its leading comment block. Symbols inherit those file annotations. Declare the small number of useful starting points with `@entrypoint`. Files that intentionally decode open-ended external values must also declare an explanatory `@boundary`.
 
 When two implementations have the same vibes—similar flow, lifecycle, state changes, policy, errors, or caller ceremony—look for the broader shared concept before adding another path. Prefer a unified typed implementation with explicit variation points. Keep implementations separate only when their invariants or reasons to change genuinely differ.

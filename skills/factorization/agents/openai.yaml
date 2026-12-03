@@ -1,0 +1,17 @@
+# @feature installation
+# @spec docs/features/installation.md
+interface:
+  display_name: Factorization
+  short_description: Build repository-wide complexity and factoring tools
+  default_prompt: Use $factorization to implement repository-wide annotations, static
+    complexity metrics, configurable rankings, lint checks, and agent instructions
+    in this codebase.
+  icon_small: vendor/assets/icon.svg
+  icon_large: vendor/assets/icon.svg
+policy:
+  products:
+  - chatgpt
+  - codex
+  - api
+  - atlas
+  allow_implicit_invocation: true

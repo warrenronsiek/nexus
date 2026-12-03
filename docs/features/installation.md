@@ -106,6 +106,26 @@ normal on repeated setup, while other removal errors are reported. Installation
 tests cover the migration, complete new resource content, preserved personal
 files, repeat setup, and a removal failure that retains directory contents.
 
+Setup installs the complete portable `factorization` skill for both hosts. Its
+root `SKILL.md` loads `vendor/SKILL.md`, and its host metadata points to the
+vendored icon. All 13 upstream files retain their original bytes and relative
+layout under `skills/factorization/vendor/`, including the workflow, five
+references, configuration checklist, agent-instruction template, numerical
+vectors, icon, host metadata, and Python mathematical kernels and tests.
+`UPSTREAM.json` records the source provenance and hashes of those files. The
+kernels remain immutable upstream resources; updates replace the pinned
+distribution and its manifest together. The existing vendored-source boundary
+keeps those reference resources separate from Nexus's maintained source, while
+their conformance suite verifies the bundled mathematics. The loader, host
+metadata, and provenance manifest bring the installed package to 16 files.
+
+The Nexus guide routes explicit Factorization implementation requests to that
+loader. Invoking the skill for a supplied repository starts its complete
+annotation, extraction, measurement, reporting, and validation workflow. Machine
+setup only distributes the package. Installation regression tests verify the
+complete tree on both hosts, refresh stale loader and nested kernel contents,
+and preserve adjacent personal notes across repeated setup.
+
 Setup also installs `nexus-work-history` for Codex and Claude, including its
 integration and host-adapter references and the canonical `work-capture.sh` and
 `nexus-work-github.py` sources under the installed skill's `scripts/` directory.

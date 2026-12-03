@@ -20,10 +20,11 @@
 
 pub(crate) const AGENT_TRACES_SKILL: &str = include_str!("../skills/nexus-agent-traces/SKILL.md");
 
-pub(super) const SKILL_NAMES: [&str; 22] = [
+pub(super) const SKILL_NAMES: [&str; 23] = [
     "code-architect",
     "code-complexity-analysis",
     "code-deletion",
+    "factorization",
     "tdd",
     "nexus",
     "nexus-setup",
@@ -44,7 +45,7 @@ pub(super) const SKILL_NAMES: [&str; 22] = [
     "nexus-pr-management",
     "nexus-audit",
 ];
-pub(super) const SKILL_FILES: [(&str, &str); 35] = [
+pub(super) const SKILL_FILES: [(&str, &str); 51] = [
     (
         "code-architect/SKILL.md",
         include_str!("../skills/code-architect/SKILL.md"),
@@ -64,6 +65,70 @@ pub(super) const SKILL_FILES: [(&str, &str); 35] = [
     (
         "code-deletion/SKILL.md",
         include_str!("../skills/code-deletion/SKILL.md"),
+    ),
+    (
+        "factorization/SKILL.md",
+        include_str!("../skills/factorization/SKILL.md"),
+    ),
+    (
+        "factorization/UPSTREAM.json",
+        include_str!("../skills/factorization/UPSTREAM.json"),
+    ),
+    (
+        "factorization/agents/openai.yaml",
+        include_str!("../skills/factorization/agents/openai.yaml"),
+    ),
+    (
+        "factorization/vendor/SKILL.md",
+        include_str!("../skills/factorization/vendor/SKILL.md"),
+    ),
+    (
+        "factorization/vendor/agents/openai.yaml",
+        include_str!("../skills/factorization/vendor/agents/openai.yaml"),
+    ),
+    (
+        "factorization/vendor/assets/AGENTS-section.md",
+        include_str!("../skills/factorization/vendor/assets/AGENTS-section.md"),
+    ),
+    (
+        "factorization/vendor/assets/configuration-contract.json",
+        include_str!("../skills/factorization/vendor/assets/configuration-contract.json"),
+    ),
+    (
+        "factorization/vendor/assets/icon.svg",
+        include_str!("../skills/factorization/vendor/assets/icon.svg"),
+    ),
+    (
+        "factorization/vendor/assets/metric-vectors.json",
+        include_str!("../skills/factorization/vendor/assets/metric-vectors.json"),
+    ),
+    (
+        "factorization/vendor/references/annotations-and-ir.md",
+        include_str!("../skills/factorization/vendor/references/annotations-and-ir.md"),
+    ),
+    (
+        "factorization/vendor/references/integration-and-linting.md",
+        include_str!("../skills/factorization/vendor/references/integration-and-linting.md"),
+    ),
+    (
+        "factorization/vendor/references/language-adaptation.md",
+        include_str!("../skills/factorization/vendor/references/language-adaptation.md"),
+    ),
+    (
+        "factorization/vendor/references/metrics.md",
+        include_str!("../skills/factorization/vendor/references/metrics.md"),
+    ),
+    (
+        "factorization/vendor/references/validation-and-acceptance.md",
+        include_str!("../skills/factorization/vendor/references/validation-and-acceptance.md"),
+    ),
+    (
+        "factorization/vendor/scripts/metric_kernel.py",
+        include_str!("../skills/factorization/vendor/scripts/metric_kernel.py"),
+    ),
+    (
+        "factorization/vendor/scripts/test_metric_kernel.py",
+        include_str!("../skills/factorization/vendor/scripts/test_metric_kernel.py"),
     ),
     ("nexus/SKILL.md", include_str!("../skills/nexus/SKILL.md")),
     (
