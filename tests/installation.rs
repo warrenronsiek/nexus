@@ -124,22 +124,21 @@ fn machine_setup_installs_feature_skills_and_refreshes_bundled_content() {
         "nexus-pr-management",
     ];
     for root in [&codex_home, &home.join(".claude")] {
-        for name in [
-            "code-complexity-analysis",
-            "factorization",
-            "functional-rust",
-            "nexus",
-            "nexus-build-eval",
-            "nexus-work-history",
+        for (name, resource) in [
+            ("code-complexity-analysis", "SKILL.md"),
+            ("factorization", "SKILL.md"),
+            ("factorization", "vendor/scripts/metric_kernel.py"),
+            ("functional-rust", "SKILL.md"),
+            ("nexus", "SKILL.md"),
+            ("nexus-build-eval", "SKILL.md"),
+            ("nexus-work-history", "SKILL.md"),
         ] {
             let skill = root.join("skills").join(name);
-            fs::create_dir_all(&skill).unwrap();
-            fs::write(skill.join("SKILL.md"), "stale bundled content").unwrap();
+            let resource = skill.join(resource);
+            fs::create_dir_all(resource.parent().unwrap()).unwrap();
+            fs::write(resource, "stale bundled content").unwrap();
             fs::write(skill.join("personal-notes.md"), "keep me").unwrap();
         }
-        let kernel = root.join("skills/factorization/vendor/scripts/metric_kernel.py");
-        fs::create_dir_all(kernel.parent().unwrap()).unwrap();
-        fs::write(kernel, "stale bundled content").unwrap();
     }
 
     for _ in 0..2 {
@@ -159,18 +158,13 @@ fn machine_setup_installs_feature_skills_and_refreshes_bundled_content() {
                 .is_file());
         }
         let report: Value = serde_json::from_slice(&setup.stdout).unwrap();
-        assert!(!report["skills"]
-            .as_array()
-            .unwrap()
+        let reported_skills = report["skills"].as_array().unwrap();
+        assert!(!reported_skills
             .iter()
             .any(|value| value == "functional-rust"));
         for name in names {
             assert!(
-                report["skills"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .any(|value| value == name),
+                reported_skills.iter().any(|value| value == name),
                 "setup did not report {name}"
             );
         }
