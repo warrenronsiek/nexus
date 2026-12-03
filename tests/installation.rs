@@ -104,6 +104,7 @@ fn machine_setup_installs_feature_skills_and_refreshes_bundled_content() {
     let names = [
         "code-architect",
         "code-complexity-analysis",
+        "factorization",
         "nexus",
         "nexus-setup",
         "nexus-coordination",
@@ -125,6 +126,7 @@ fn machine_setup_installs_feature_skills_and_refreshes_bundled_content() {
     for root in [&codex_home, &home.join(".claude")] {
         for name in [
             "code-complexity-analysis",
+            "factorization",
             "functional-rust",
             "nexus",
             "nexus-build-eval",
@@ -135,6 +137,9 @@ fn machine_setup_installs_feature_skills_and_refreshes_bundled_content() {
             fs::write(skill.join("SKILL.md"), "stale bundled content").unwrap();
             fs::write(skill.join("personal-notes.md"), "keep me").unwrap();
         }
+        let kernel = root.join("skills/factorization/vendor/scripts/metric_kernel.py");
+        fs::create_dir_all(kernel.parent().unwrap()).unwrap();
+        fs::write(kernel, "stale bundled content").unwrap();
     }
 
     for _ in 0..2 {
@@ -219,6 +224,7 @@ fn assert_installed_skills(root: &Path, names: &[&str]) {
         .is_file());
     for name in [
         "code-complexity-analysis",
+        "factorization",
         "functional-rust",
         "nexus",
         "nexus-build-eval",

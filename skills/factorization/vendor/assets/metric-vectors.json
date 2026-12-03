@@ -1,0 +1,591 @@
+{
+  "version": 1,
+  "description": "Portable expected-value examples. Compare only stated result fields. Compression byte counts are intentionally not fixed across zlib versions.",
+  "vectors": [
+    {
+      "name": "owned mass sums once",
+      "function": "volume",
+      "args": [
+        [
+          10,
+          20,
+          5
+        ]
+      ],
+      "expect": {
+        "value": 35,
+        "status": "ok"
+      }
+    },
+    {
+      "name": "empty volume is known zero",
+      "function": "volume",
+      "args": [
+        []
+      ],
+      "expect": {
+        "value": 0,
+        "status": "ok"
+      }
+    },
+    {
+      "name": "straight line functions add no decisions",
+      "function": "branch_burden",
+      "args": [
+        [
+          1,
+          1,
+          4,
+          2
+        ]
+      ],
+      "expect": {
+        "value": 4,
+        "status": "ok"
+      }
+    },
+    {
+      "name": "typed edges deduplicate repeated call sites",
+      "function": "dependency_burden",
+      "args": [
+        [
+          [
+            "a",
+            "b",
+            "call"
+          ],
+          [
+            "a",
+            "b",
+            "call"
+          ],
+          [
+            "a",
+            "b",
+            "type"
+          ],
+          [
+            "b",
+            "c",
+            "call"
+          ]
+        ]
+      ],
+      "expect": {
+        "value": 3,
+        "source_charges": {
+          "a": 2,
+          "b": 1
+        },
+        "distinct_targets": 2
+      }
+    },
+    {
+      "name": "repository cut does not include internal dependencies",
+      "function": "boundary_dependencies",
+      "args": [
+        [
+          [
+            "a",
+            "b",
+            "call"
+          ],
+          [
+            "b",
+            "external",
+            "call"
+          ]
+        ],
+        [
+          "a",
+          "b"
+        ]
+      ],
+      "expect": {
+        "value": 1
+      }
+    },
+    {
+      "name": "balanced disjoint tags include self-pairs",
+      "function": "tag_mixing",
+      "args": [
+        [
+          {
+            "id": "a",
+            "mass": 10,
+            "tags": [
+              "f"
+            ]
+          },
+          {
+            "id": "b",
+            "mass": 10,
+            "tags": [
+              "g"
+            ]
+          }
+        ]
+      ],
+      "expect": {
+        "value": 0.5,
+        "status": "ok",
+        "coverage_mass": 1
+      }
+    },
+    {
+      "name": "nine to one tag mixture",
+      "function": "tag_mixing",
+      "args": [
+        [
+          {
+            "id": "a",
+            "mass": 90,
+            "tags": [
+              "f"
+            ]
+          },
+          {
+            "id": "b",
+            "mass": 10,
+            "tags": [
+              "g"
+            ]
+          }
+        ]
+      ],
+      "expect": {
+        "value": 0.18
+      }
+    },
+    {
+      "name": "partial annotations retain unknown mass",
+      "function": "tag_mixing",
+      "args": [
+        [
+          {
+            "id": "a",
+            "mass": 10,
+            "tags": [
+              "f"
+            ]
+          },
+          {
+            "id": "b",
+            "mass": 10,
+            "tags": null
+          },
+          {
+            "id": "c",
+            "mass": 20,
+            "tags": []
+          }
+        ]
+      ],
+      "expect": {
+        "value": 0,
+        "status": "partial",
+        "coverage_mass": 0.25,
+        "unknown_mass": 10,
+        "empty_namespace_mass": 20
+      }
+    },
+    {
+      "name": "empty namespace is not perfect cohesion",
+      "function": "tag_mixing",
+      "args": [
+        [
+          {
+            "id": "a",
+            "mass": 10,
+            "tags": []
+          }
+        ]
+      ],
+      "expect": {
+        "value": null,
+        "status": "not_applicable"
+      }
+    },
+    {
+      "name": "mixing exposure attributes physical container value",
+      "function": "mixing_exposure",
+      "args": [
+        [
+          {
+            "id": "a",
+            "mass": 20,
+            "container": "file-a"
+          },
+          {
+            "id": "b",
+            "mass": 10,
+            "container": "file-b"
+          }
+        ],
+        {
+          "file-a": 0.5,
+          "file-b": 0.2
+        }
+      ],
+      "expect": {
+        "value": 12,
+        "status": "ok"
+      }
+    },
+    {
+      "name": "equal feature scattering across four containers",
+      "function": "effective_scattering",
+      "args": [
+        {
+          "a": 10,
+          "b": 10,
+          "c": 10,
+          "d": 10
+        }
+      ],
+      "expect": {
+        "value": 4,
+        "status": "ok"
+      }
+    },
+    {
+      "name": "disconnected one two partition",
+      "function": "component_disconnectedness",
+      "args": [
+        {
+          "a": 1,
+          "b": 1,
+          "c": 1
+        },
+        [
+          [
+            "a",
+            "b",
+            "call"
+          ]
+        ]
+      ],
+      "expect": {
+        "value": 0.6666666666666666,
+        "status": "ok",
+        "components": [
+          [
+            "a",
+            "b"
+          ],
+          [
+            "c"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "singleton distinct pair denominator is unavailable",
+      "function": "component_disconnectedness",
+      "args": [
+        {
+          "a": 1
+        },
+        []
+      ],
+      "expect": {
+        "value": null,
+        "status": "not_applicable"
+      }
+    },
+    {
+      "name": "global cycle charges survive source attribution",
+      "function": "cycle_source_charges",
+      "args": [
+        [
+          "a",
+          "b",
+          "c"
+        ],
+        [
+          [
+            "a",
+            "b",
+            "call"
+          ],
+          [
+            "b",
+            "a",
+            "call"
+          ],
+          [
+            "b",
+            "c",
+            "call"
+          ],
+          [
+            "c",
+            "c",
+            "call"
+          ]
+        ]
+      ],
+      "expect": {
+        "value": 2,
+        "source_charges": {
+          "a": 1,
+          "b": 1,
+          "c": 0
+        }
+      }
+    },
+    {
+      "name": "three copies cost two common bodies",
+      "function": "clone_excess",
+      "args": [
+        [
+          {
+            "id": "g",
+            "common_mass": 30,
+            "occurrences": [
+              {
+                "id": "one",
+                "source_id": "a",
+                "start": 0,
+                "end": 50
+              },
+              {
+                "id": "two",
+                "source_id": "b",
+                "start": 0,
+                "end": 50
+              },
+              {
+                "id": "three",
+                "source_id": "c",
+                "start": 0,
+                "end": 50
+              }
+            ]
+          }
+        ]
+      ],
+      "expect": {
+        "value": 60,
+        "occurrence_charges": {
+          "one": 20,
+          "two": 20,
+          "three": 20
+        }
+      }
+    },
+    {
+      "name": "feature allocation conserves shared and unknown code",
+      "function": "feature_allocation",
+      "args": [
+        [
+          {
+            "id": "a",
+            "mass": 12,
+            "features": [
+              "f",
+              "g"
+            ]
+          },
+          {
+            "id": "b",
+            "mass": 4,
+            "features": []
+          },
+          {
+            "id": "c",
+            "mass": 2,
+            "features": null
+          }
+        ]
+      ],
+      "expect": {
+        "allocated": {
+          "f": 6,
+          "g": 6,
+          "__shared__": 4,
+          "__unknown__": 2
+        },
+        "inclusive": {
+          "f": 12,
+          "g": 12
+        },
+        "total_mass": 18,
+        "status": "partial"
+      }
+    },
+    {
+      "name": "resource reads and writes count distinct logical targets",
+      "function": "state_resource_counts",
+      "args": [
+        [
+          {
+            "source": "a",
+            "resource": "orders",
+            "mode": "read"
+          },
+          {
+            "source": "b",
+            "resource": "orders",
+            "mode": "read_write"
+          },
+          {
+            "source": "b",
+            "resource": "audit",
+            "mode": "write"
+          }
+        ]
+      ],
+      "expect": {
+        "value": {
+          "read": 1,
+          "write": 2
+        },
+        "status": "ok"
+      }
+    },
+    {
+      "name": "already shared implementation leaves no compression candidate",
+      "function": "residual_compression",
+      "args": [
+        {
+          "shared": "parse_date(x)"
+        },
+        {
+          "shared": "parse_date(x)"
+        }
+      ],
+      "expect": {
+        "value": null,
+        "status": "not_applicable",
+        "shared_units": 1,
+        "left_residual_units": 0,
+        "right_residual_units": 0
+      }
+    },
+    {
+      "name": "different physical copies remain residuals",
+      "function": "residual_compression",
+      "args": [
+        {
+          "copy-a": "parse_date(x)"
+        },
+        {
+          "copy-b": "parse_date(x)"
+        }
+      ],
+      "expect": {
+        "status": "ok",
+        "shared_units": 0,
+        "left_residual_units": 1,
+        "right_residual_units": 1
+      }
+    },
+    {
+      "name": "empty density is unavailable",
+      "function": "density",
+      "args": [
+        0,
+        0
+      ],
+      "expect": {
+        "value": null,
+        "status": "not_applicable"
+      }
+    },
+    {
+      "name": "configured gain connectivity rank",
+      "function": "gain_connectivity_rank",
+      "args": [
+        30,
+        4
+      ],
+      "kwargs": {
+        "epsilon": 2,
+        "connectivity_weight": 1
+      },
+      "expect": {
+        "value": 5,
+        "status": "ok"
+      }
+    },
+    {
+      "name": "unknown positive-mass labels are unavailable",
+      "function": "tag_mixing",
+      "args": [
+        [
+          {
+            "id": "a",
+            "mass": 10,
+            "tags": null
+          }
+        ]
+      ],
+      "expect": {
+        "value": null,
+        "status": "unavailable",
+        "reason": "unknown_annotations"
+      }
+    },
+    {
+      "name": "empty canonical payload is not a factoring candidate",
+      "function": "residual_compression",
+      "args": [
+        {
+          "a": ""
+        },
+        {
+          "b": ""
+        }
+      ],
+      "expect": {
+        "value": null,
+        "status": "not_applicable",
+        "reason": "empty_payload",
+        "left_payload_bytes": 0,
+        "right_payload_bytes": 0
+      }
+    },
+    {
+      "name": "integer owned mass remains exact",
+      "function": "volume",
+      "args": [
+        [
+          9007199254740992,
+          1
+        ]
+      ],
+      "expect": {
+        "value": 9007199254740993,
+        "status": "ok"
+      }
+    },
+    {
+      "name": "partial mixing propagates to exposure",
+      "function": "mixing_exposure",
+      "args": [
+        [
+          {
+            "id": "a",
+            "mass": 10,
+            "container": "c",
+            "tags": [
+              "f"
+            ]
+          }
+        ],
+        {
+          "c": {
+            "value": 0.5,
+            "status": "partial"
+          }
+        }
+      ],
+      "expect": {
+        "value": 5,
+        "status": "partial",
+        "reason": "partial_container_mixing"
+      }
+    }
+  ]
+}

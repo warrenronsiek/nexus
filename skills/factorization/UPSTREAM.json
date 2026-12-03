@@ -1,0 +1,22 @@
+{
+  "name": "factorization",
+  "origin": "User-provided installed Factorization skill distribution",
+  "kernel_version": "1.0.0",
+  "resource_root": "vendor",
+  "integrity": "SHA-256 of exact upstream bytes; update deliberately when importing a new distribution",
+  "files": {
+    "SKILL.md": "ddf1d664c286e42955de3a4d8c55cb13917bcf6046772b4df4d520e10b684145",
+    "agents/openai.yaml": "3489ca0475a51d94a618014f69d65ecc479f66ae5b5815c2d68d468aeed0b2f4",
+    "assets/AGENTS-section.md": "791983cd00479fdf8fb35d5824df57ead29954cb60e667627f1500155d2c0e20",
+    "assets/configuration-contract.json": "6e60a3f0531bc46b6ba2d1136727351822e3bba5417eee8ac381595c941fd4f0",
+    "assets/icon.svg": "e9301497fa98ef56aaca7ede0857b9a18dc06c34040f0679c609a6bf49b1d38b",
+    "assets/metric-vectors.json": "2fea863599a9b700d810dd60f9b8df22ca652ad98358114f0d42c644393728fd",
+    "references/annotations-and-ir.md": "493fb7ab1158fab960b8136293a8a1d25af53d53d2f7fb4ceef783362157e7c0",
+    "references/integration-and-linting.md": "425515a43d9a139cff303f119c2a412bf4799a3231cadfd796654d0e4cb8f1d3",
+    "references/language-adaptation.md": "5af9cc0faacd1e3d8192538879dbab13391b11b36552903a0607edda46dad5fa",
+    "references/metrics.md": "1ffb7332757c430761edadaaa1c10cc66084b733baeb0696dbbcacf52dcf8d8a",
+    "references/validation-and-acceptance.md": "dfc83e3fc2b6f89351d7af07581b9ef4ab79adf6c123359a333ac221073d2443",
+    "scripts/metric_kernel.py": "44c7b039a793925b6f71d3861be0dc82d993130790b7998ad5fcd7916c4cf676",
+    "scripts/test_metric_kernel.py": "f804521e4e84cb5838e3a4e57146ec57e1ca2dcb044cfae3be051927648f7dd5"
+  }
+}
