@@ -5,7 +5,6 @@ use super::domain::{Advisory, Claim, Operation, PathIntent, SessionCounterpart, 
 use regex::Regex;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Component, Path, PathBuf};
 use uuid::Uuid;
 
 const MAX_TOOL_PATH_INTENTS: usize = 256;
@@ -184,6 +183,7 @@ impl BoundedPathIntents {
 }
 
 mod execution;
+use execution::canonical_claim_path;
 pub use execution::extract_path_intents;
 pub(crate) use execution::{bounded_reported_intents, shell_invocation};
 
@@ -422,36 +422,6 @@ fn redirection_intents(words: &[String]) -> Vec<PathIntent> {
         }
     }
     intents
-}
-
-fn canonical_claim_path(path: &str, project_root: Option<&str>) -> String {
-    let path = Path::new(path);
-    let joined = if path.is_absolute() {
-        path.to_path_buf()
-    } else if let Some(root) = project_root {
-        Path::new(root).join(path)
-    } else {
-        path.to_path_buf()
-    };
-    let normalized = PathBuf::from(normalize_path(&joined.to_string_lossy()));
-    project_root
-        .and_then(|root| normalized.strip_prefix(Path::new(root)).ok())
-        .map(|relative| normalize_path(&relative.to_string_lossy()))
-        .unwrap_or_else(|| normalized.to_string_lossy().into_owned())
-}
-
-fn normalize_path(path: &str) -> String {
-    let mut result = PathBuf::new();
-    for component in Path::new(path).components() {
-        match component {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                result.pop();
-            }
-            other => result.push(other.as_os_str()),
-        }
-    }
-    result.to_string_lossy().into_owned()
 }
 
 fn ranges_overlap(a1: u32, a2: u32, b1: u32, b2: u32) -> bool {

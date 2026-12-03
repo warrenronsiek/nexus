@@ -132,7 +132,10 @@ fn tool_event(event: &str, root: &str, id: &str, name: &str, args: Value) -> Val
 fn agy_hooks_record_file_and_shell_claims_without_blocking() {
     let mut harness = Harness::start();
     harness.initialize_git();
-    let root = harness.root.to_str().unwrap().to_owned();
+    let alias_dir = tempfile::tempdir().unwrap();
+    let alias_root = alias_dir.path().join("workspace-link");
+    std::os::unix::fs::symlink(&harness.root, &alias_root).unwrap();
+    let root = alias_root.to_str().unwrap().to_owned();
     let tracked = json!({"Path": format!("{root}/tracked.txt")});
     let touch = json!({"CommandLine": "touch generated.txt"});
     harness.hook(

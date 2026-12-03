@@ -104,7 +104,7 @@ async fn process_agy_hook(explicit_config: Option<&Path>) -> Value {
                 .iter()
                 .find_map(|path| non_empty(path))
         })
-        .map(str::to_owned);
+        .map(canonicalize_existing);
     let Ok(loaded) = Config::load(
         resolved_config.as_deref(),
         project_root.as_deref().map(Path::new),
@@ -300,6 +300,15 @@ fn default_output(event: &str) -> Value {
 fn non_empty(value: &str) -> Option<&str> {
     let trimmed = value.trim();
     (!trimmed.is_empty()).then_some(trimmed)
+}
+
+fn canonicalize_existing(path: &str) -> String {
+    if path.len() > 4096 {
+        return path.to_owned();
+    }
+    std::fs::canonicalize(path)
+        .map(|resolved| resolved.to_string_lossy().into_owned())
+        .unwrap_or_else(|_| path.to_owned())
 }
 
 fn valid_identity(value: &str) -> bool {
