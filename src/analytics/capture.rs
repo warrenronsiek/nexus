@@ -9,7 +9,7 @@ pub fn resolve(input: &ToolHookInput, scripts: &[String]) -> Vec<Action> {
     let command = executor.and_then(|_| {
         input
             .tool_input
-            .first_string(&["cmd", "command", "code", "script"])
+            .first_string(&["cmd", "command", "CommandLine", "code", "script"])
     });
     if executor.is_none() {
         return vec![fallback(input, None, None)];

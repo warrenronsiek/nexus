@@ -37,6 +37,7 @@ fn isolated_refresh_command(root: &Path) -> Command {
         .env("HOME", root)
         .env("CODEX_HOME", codex)
         .env("CLAUDE_CONFIG_DIR", root.join("claude"))
+        .env("AGY_CONFIG_DIR", root.join("agy"))
         .env("PATH", "")
         .env_remove("NEXUS_ENDPOINT")
         .env_remove("NEXUS_PROJECT_ID")

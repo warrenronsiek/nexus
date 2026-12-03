@@ -113,6 +113,9 @@ enum Command {
         #[arg(long)]
         agent: String,
     },
+    /// Receive an Antigravity command hook event over stdin and emit non-blocking hook JSON.
+    #[command(hide = true)]
+    HookAgy,
     /// Execute a script while recording one privacy-limited usage observation.
     Exec(work_cli::ExecArgs),
     /// Show service status and projection counts.
@@ -316,6 +319,7 @@ enum PapercutReviewDecisionCli {
 enum IntegrationHost {
     Codex,
     Claude,
+    Agy,
 }
 
 struct CliInvocation {
@@ -348,6 +352,10 @@ async fn main() -> Result<()> {
     match &cli.command {
         Command::UpdateResume { snapshot } => {
             nexus::runtime::daemon_control::resume(snapshot).await
+        }
+        Command::HookAgy => {
+            hooks::agy_hook(cli.config.as_deref()).await;
+            Ok(())
         }
         Command::Traces(traces_cli::TraceCliCommand::Schema) => traces_cli::print_schema(),
         _ => run_configured(CliInvocation::resolve(cli)?).await,
@@ -658,34 +666,6 @@ async fn run_memory_command(
         MemoryCommand::Consolidate => ServiceRequest::MemoryConsolidate,
     };
     request_and_print(loaded, request).await
-}
-
-impl From<MemoryScopeCli> for MemoryScopeArg {
-    fn from(scope: MemoryScopeCli) -> Self {
-        match scope {
-            MemoryScopeCli::Global => Self::Global,
-            MemoryScopeCli::Project => Self::Project,
-        }
-    }
-}
-
-impl From<MemoryReadScopeCli> for MemoryReadScopeArg {
-    fn from(scope: MemoryReadScopeCli) -> Self {
-        match scope {
-            MemoryReadScopeCli::Layered => Self::Layered,
-            MemoryReadScopeCli::Global => Self::Global,
-            MemoryReadScopeCli::Project => Self::Project,
-        }
-    }
-}
-
-impl From<PapercutReviewDecisionCli> for PapercutReviewDecision {
-    fn from(decision: PapercutReviewDecisionCli) -> Self {
-        match decision {
-            PapercutReviewDecisionCli::Approve => Self::Approve,
-            PapercutReviewDecisionCli::Reject => Self::Reject,
-        }
-    }
 }
 
 #[path = "main/output.rs"]

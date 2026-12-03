@@ -75,28 +75,44 @@ enum SetupPurpose {
     Refresh,
 }
 
+struct HostHomes {
+    home: PathBuf,
+    codex: PathBuf,
+    claude: PathBuf,
+    agy: PathBuf,
+}
+
+impl HostHomes {
+    fn resolve() -> Result<Self> {
+        let home = dirs::home_dir().context("resolve home directory")?;
+        let codex = std::env::var_os("CODEX_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join(".codex"));
+        let claude = std::env::var_os("CLAUDE_CONFIG_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join(".claude"));
+        let agy = std::env::var_os("AGY_CONFIG_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join(".gemini/config"));
+        Ok(Self {
+            home,
+            codex,
+            claude,
+            agy,
+        })
+    }
+}
+
 fn prepare_machine(
     executable: &Path,
     explicit_config: Option<&Path>,
     purpose: SetupPurpose,
 ) -> Result<MachineSetupReport> {
-    let home = dirs::home_dir().context("resolve home directory")?;
-    let codex_home = std::env::var_os("CODEX_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| home.join(".codex"));
-    let claude_home = std::env::var_os("CLAUDE_CONFIG_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| home.join(".claude"));
-    let (hosts, extensions) = install_agent_resources(
-        executable,
-        explicit_config,
-        &home,
-        &codex_home,
-        &claude_home,
-    )?;
+    let homes = HostHomes::resolve()?;
+    let (hosts, extensions) = install_agent_resources(executable, explicit_config, &homes)?;
     if hosts.is_empty() && purpose == SetupPurpose::Initial {
         bail!(
-            "neither codex nor claude is installed; install an agent host and rerun `nexus setup`"
+            "none of codex, claude, or agy is installed; install an agent host and rerun `nexus setup`"
         );
     }
 
@@ -122,19 +138,19 @@ fn prepare_machine(
 fn install_agent_resources(
     executable: &Path,
     explicit_config: Option<&Path>,
-    home: &Path,
-    codex_home: &Path,
-    claude_home: &Path,
+    homes: &HostHomes,
 ) -> Result<(Vec<String>, Vec<&'static str>)> {
-    [codex_home, claude_home].into_iter().try_for_each(|root| {
-        let skills = root.join("skills");
-        install_embedded_files(&skills, &SKILL_FILES)?;
-        remove_retired_files(&skills, &RETIRED_SKILL_FILES)
-    })?;
-    let hosts = install_host_integrations(executable, explicit_config, codex_home, claude_home)?;
+    [&homes.codex, &homes.claude, &homes.agy]
+        .into_iter()
+        .try_for_each(|root| {
+            let skills = root.join("skills");
+            install_embedded_files(&skills, &SKILL_FILES)?;
+            remove_retired_files(&skills, &RETIRED_SKILL_FILES)
+        })?;
+    let hosts = install_host_integrations(executable, explicit_config, homes)?;
     let extensions = if command_available("pi") {
         install_pi_extension(
-            &home.join(".pi/agent/extensions/nexus"),
+            &homes.home.join(".pi/agent/extensions/nexus"),
             executable,
             explicit_config,
         )?;
@@ -190,20 +206,22 @@ export const nexusLaunchContext: NexusLaunchContext = {{\n\
 fn install_host_integrations(
     executable: &Path,
     explicit_config: Option<&Path>,
-    codex_home: &Path,
-    claude_home: &Path,
+    homes: &HostHomes,
 ) -> Result<Vec<String>> {
     let mut hosts = Vec::new();
     for (host, settings) in [
-        (Host::Codex, codex_home.join("hooks.json")),
-        (Host::Claude, claude_home.join("settings.json")),
+        (Host::Codex, homes.codex.join("hooks.json")),
+        (Host::Claude, homes.claude.join("settings.json")),
+        (Host::Agy, homes.agy.join("hooks.json")),
     ] {
         if command_available(host.name()) {
             register_mcp(host, executable, explicit_config)?;
-            merge_hooks(
-                &settings,
-                hook_configuration(host, executable, explicit_config),
-            )?;
+            let generated = hook_configuration(host, executable, explicit_config);
+            if host == Host::Agy {
+                merge_named_hook(&settings, generated)?;
+            } else {
+                merge_hooks(&settings, generated)?;
+            }
             hosts.push(host.name().to_owned());
         }
     }
@@ -295,7 +313,7 @@ fn command_available(command: &str) -> bool {
 
 fn register_mcp(host: Host, executable: &Path, explicit_config: Option<&Path>) -> Result<()> {
     let remove: Vec<OsString> = match host {
-        Host::Codex => ["mcp", "remove", "nexus"]
+        Host::Codex | Host::Agy => ["mcp", "remove", "nexus"]
             .into_iter()
             .map(OsString::from)
             .collect(),
@@ -305,7 +323,7 @@ fn register_mcp(host: Host, executable: &Path, explicit_config: Option<&Path>) -
             .collect(),
     };
     let mut add: Vec<OsString> = match host {
-        Host::Codex => ["mcp", "add", "nexus", "--"]
+        Host::Codex | Host::Agy => ["mcp", "add", "nexus", "--"]
             .into_iter()
             .map(OsString::from)
             .collect(),
@@ -343,13 +361,37 @@ fn register_mcp(host: Host, executable: &Path, explicit_config: Option<&Path>) -
     Ok(())
 }
 
+fn read_json_object(path: &Path) -> Result<Value> {
+    if !path.exists() {
+        return Ok(Value::Object(Default::default()));
+    }
+    let bytes = std::fs::read(path)?;
+    if bytes.iter().all(u8::is_ascii_whitespace) {
+        return Ok(Value::Object(Default::default()));
+    }
+    serde_json::from_slice::<Value>(&bytes).with_context(|| format!("parse {}", path.display()))
+}
+
+fn merge_named_hook(path: &Path, generated: Value) -> Result<()> {
+    let mut settings = read_json_object(path)?;
+    let settings_object = settings
+        .as_object_mut()
+        .context("agent hooks root must be a JSON object")?;
+    let generated_object = generated
+        .as_object()
+        .context("generated named hook must be a JSON object")?;
+    for (name, definition) in generated_object {
+        settings_object.insert(name.clone(), definition.clone());
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(path, serde_json::to_vec_pretty(&settings)?)
+        .with_context(|| format!("write {}", path.display()))
+}
+
 fn merge_hooks(path: &Path, generated: Value) -> Result<()> {
-    let mut settings = if path.exists() {
-        serde_json::from_slice::<Value>(&std::fs::read(path)?)
-            .with_context(|| format!("parse {}", path.display()))?
-    } else {
-        Value::Object(Default::default())
-    };
+    let mut settings = read_json_object(path)?;
     let settings_object = settings
         .as_object_mut()
         .context("agent settings root must be a JSON object")?;

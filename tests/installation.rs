@@ -26,18 +26,21 @@ fn machine_setup_installs_integrations_idempotently() {
     let temporary = tempfile::tempdir().unwrap();
     let home = temporary.path().join("home");
     let codex_home = home.join(".codex");
+    let agy_home = home.join(".gemini/config");
     let command_directory = temporary.path().join("commands");
     let host_log = temporary.path().join("hosts.log");
     fs::create_dir_all(&command_directory).unwrap();
     fs::create_dir_all(&codex_home).unwrap();
+    fs::create_dir_all(&agy_home).unwrap();
     fs::write(
         codex_home.join("hooks.json"),
         r#"{"theme":"user-choice","hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"keep-me"},{"type":"mcp","server":"nexus","tool":"old"}]}]}}"#,
     )
     .unwrap();
-    fake_host(&command_directory, "codex");
-    fake_host(&command_directory, "claude");
-    fake_host(&command_directory, "pi");
+    fs::write(agy_home.join("hooks.json"), r#"{"custom":{"Stop":[]}}"#).unwrap();
+    for host in ["codex", "claude", "agy", "pi"] {
+        fake_host(&command_directory, host);
+    }
 
     for _ in 0..2 {
         let setup = nexus_command(&home, &codex_home, &command_directory, &host_log)
@@ -123,23 +126,12 @@ fn machine_setup_installs_feature_skills_and_refreshes_bundled_content() {
         "nexus-work-history",
         "nexus-pr-management",
     ];
-    for root in [&codex_home, &home.join(".claude")] {
-        for (name, resource) in [
-            ("code-complexity-analysis", "SKILL.md"),
-            ("factorization", "SKILL.md"),
-            ("factorization", "vendor/scripts/metric_kernel.py"),
-            ("functional-rust", "SKILL.md"),
-            ("nexus", "SKILL.md"),
-            ("nexus-build-eval", "SKILL.md"),
-            ("nexus-work-history", "SKILL.md"),
-        ] {
-            let skill = root.join("skills").join(name);
-            let resource = skill.join(resource);
-            fs::create_dir_all(resource.parent().unwrap()).unwrap();
-            fs::write(resource, "stale bundled content").unwrap();
-            fs::write(skill.join("personal-notes.md"), "keep me").unwrap();
-        }
-    }
+    let roots = [
+        codex_home.clone(),
+        home.join(".claude"),
+        home.join(".gemini/config"),
+    ];
+    seed_stale_skills(&roots);
 
     for _ in 0..2 {
         let setup = nexus_command(&home, &codex_home, &command_directory, &host_log)
@@ -147,7 +139,7 @@ fn machine_setup_installs_feature_skills_and_refreshes_bundled_content() {
             .output()
             .unwrap();
         assert_success(&setup);
-        for root in [&codex_home, &home.join(".claude")] {
+        for root in &roots {
             assert!(
                 !root.join("skills/functional-rust/SKILL.md").exists(),
                 "setup retained the retired functional-rust activation in {}",
@@ -169,8 +161,28 @@ fn machine_setup_installs_feature_skills_and_refreshes_bundled_content() {
             );
         }
     }
-    for root in [&codex_home, &home.join(".claude")] {
+    for root in &roots {
         assert_installed_skills(root, &names);
+    }
+}
+
+fn seed_stale_skills(roots: &[std::path::PathBuf]) {
+    for root in roots {
+        for (name, resource) in [
+            ("code-complexity-analysis", "SKILL.md"),
+            ("factorization", "SKILL.md"),
+            ("factorization", "vendor/scripts/metric_kernel.py"),
+            ("functional-rust", "SKILL.md"),
+            ("nexus", "SKILL.md"),
+            ("nexus-build-eval", "SKILL.md"),
+            ("nexus-work-history", "SKILL.md"),
+        ] {
+            let skill = root.join("skills").join(name);
+            let resource = skill.join(resource);
+            fs::create_dir_all(resource.parent().unwrap()).unwrap();
+            fs::write(resource, "stale bundled content").unwrap();
+            fs::write(skill.join("personal-notes.md"), "keep me").unwrap();
+        }
     }
 }
 
@@ -313,6 +325,7 @@ fn exercise_remote_machine_setup(configure: impl FnOnce(&mut Command, &str)) {
     fs::create_dir_all(&command_directory).unwrap();
     fs::create_dir_all(&codex_home).unwrap();
     fake_host(&command_directory, "codex");
+    fake_host(&command_directory, "agy");
     fake_host(&command_directory, "pi");
     fs::write(
         &config,
@@ -372,6 +385,7 @@ fn assert_session_end_works_from_another_directory(home: &Path, codex_home: &Pat
         .env("XDG_CONFIG_HOME", home.join(".config"))
         .env("CODEX_HOME", codex_home)
         .env("CLAUDE_CONFIG_DIR", home.join(".claude"))
+        .env("AGY_CONFIG_DIR", home.join(".gemini/config"))
         .env("NEXUS_STATE_DIR", home.join(".local/state/nexus"))
         .output()
         .unwrap();
@@ -420,6 +434,11 @@ fn assert_machine_setup(home: &Path, codex_home: &Path, host_log: &Path) {
     assert!(registrations.contains("mcp --agent codex"));
     assert!(registrations.contains("claude mcp add --transport stdio --scope user nexus --"));
     assert!(registrations.contains("mcp --agent claude"));
+    assert!(registrations.contains("agy mcp add nexus --"));
+    assert!(registrations.contains("mcp --agent agy"));
+    let agy_hooks = settings(&home.join(".gemini/config/hooks.json"));
+    assert!(agy_hooks["custom"]["Stop"].is_array());
+    assert!(agy_hooks["nexus"]["PreInvocation"].is_array());
 }
 
 fn nexus_command(
@@ -437,6 +456,7 @@ fn nexus_command(
         .env("XDG_CONFIG_HOME", home.join(".config"))
         .env("CODEX_HOME", codex_home)
         .env("CLAUDE_CONFIG_DIR", home.join(".claude"))
+        .env("AGY_CONFIG_DIR", home.join(".gemini/config"))
         .env("NEXUS_STATE_DIR", home.join(".local/state/nexus"))
         .env("NEXUS_TEST_HOST_LOG", host_log)
         .env("PATH", std::env::join_paths(path).unwrap());

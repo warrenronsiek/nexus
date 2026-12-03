@@ -196,7 +196,7 @@ pub(crate) fn derive_filesystem_evidence(
 ) -> ClientDerivedUsage {
     let scripts: Vec<String> = input
         .tool_input
-        .first_string(&["cmd", "command"])
+        .first_string(&["cmd", "command", "CommandLine"])
         .map(|command| {
             detect_script_invocations(command, project_root)
                 .into_iter()
@@ -416,7 +416,7 @@ fn canonical_tool_name(name: &str) -> String {
         .unwrap_or(name)
         .to_ascii_lowercase();
     match leaf.as_str() {
-        "bash" | "shell" | "exec_command" => "shell".to_owned(),
+        "bash" | "shell" | "exec_command" | "run_command" => "shell".to_owned(),
         "read" | "read_file" => "read".to_owned(),
         "write" | "write_file" => "write".to_owned(),
         "edit" | "edit_file" => "edit".to_owned(),
@@ -430,7 +430,9 @@ fn infer_skill_manifest(
 ) -> Option<(String, Option<SkillDocument>)> {
     let candidate = match canonical_tool_name(&input.tool_name).as_str() {
         "read" => {
-            let path = input.tool_input.first_string(&["path", "file_path"])?;
+            let path = input
+                .tool_input
+                .first_string(&["path", "file_path", "Path"])?;
             resolve_manifest(project_root, path)?
         }
         "shell" => shell_manifest_read(input, project_root)?,
@@ -440,7 +442,9 @@ fn infer_skill_manifest(
 }
 
 fn shell_manifest_read(input: &ToolHookInput, project_root: &Path) -> Option<std::path::PathBuf> {
-    let command = input.tool_input.first_string(&["cmd", "command"])?;
+    let command = input
+        .tool_input
+        .first_string(&["cmd", "command", "CommandLine"])?;
     let words = shell_words::split(command).ok()?;
     let (program, arguments) = words.split_first()?;
     let program = executable_name(program)?;

@@ -9,6 +9,36 @@
 use crate::coordination::api::ServiceRequest;
 use serde_json::{json, Value};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PromptGuidance {
+    InitialTurn,
+    FollowupTurn,
+}
+
+pub(crate) fn prompt_injection_text(mut result: Value, guidance: PromptGuidance) -> Option<String> {
+    add_memory_context(&mut result);
+    if guidance == PromptGuidance::InitialTurn {
+        add_coordination_guidance(&mut result);
+    }
+    add_remediation_context(&mut result);
+    result
+        .pointer("/hookSpecificOutput/additionalContext")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .map(str::to_owned)
+}
+
+pub(crate) fn pre_tool_advisory_text(mut result: Value) -> Option<String> {
+    add_pre_tool_context("pre_tool_use", &mut result);
+    result
+        .pointer("/hookSpecificOutput/additionalContext")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .map(str::to_owned)
+}
+
 pub(super) fn add_hook_context(method: &str, result: &mut Value) {
     if method == "user_prompt" {
         add_memory_context(result);
