@@ -38,17 +38,33 @@ pub(super) fn tool_definitions() -> Value {
     definitions.push(super::work_schema::health_definition());
     definitions.push(super::concerns_schema::definition());
     definitions.push(traces_tool_definition());
-    Value::Array(definitions)
+    Value::Array(
+        definitions
+            .into_iter()
+            .map(with_object_input_schema)
+            .collect(),
+    )
+}
+
+/// MCP requires every tool's top-level `inputSchema` to be an object schema.
+/// Generated schemas for tagged action enums are a bare top-level `oneOf` whose
+/// branches are already objects, so declaring the object type is lossless.
+fn with_object_input_schema(mut definition: Value) -> Value {
+    if let Some(schema) = definition
+        .get_mut("inputSchema")
+        .and_then(Value::as_object_mut)
+    {
+        schema.insert("type".into(), json!("object"));
+    }
+    definition
 }
 
 fn traces_tool_definition() -> Value {
-    let mut schema = schemars::schema_for!(crate::agent_traces::TraceQuery);
-    schema.insert("type".into(), json!("object"));
     json!({
         "name": "nexus_traces",
         "description": "List or inspect live application-agent traces, tool and skill calls, filtered usage, and ingestion status for the bound project. A trace read includes captured prompt and tool payloads only when requested explicitly.",
         "annotations": {"readOnlyHint": true},
-        "inputSchema": schema
+        "inputSchema": schemars::schema_for!(crate::agent_traces::TraceQuery)
     })
 }
 
