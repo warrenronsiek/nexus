@@ -59,6 +59,18 @@ impl WireRequest {
         }
     }
 
+    /// Carries one host MCP frame to the service that owns the tool protocol.
+    pub(crate) fn forwarded_mcp(project_id: Option<&str>, params: Value) -> Self {
+        Self {
+            method: crate::runtime::mcp::relay::MCP_FRAME_METHOD.to_owned(),
+            params,
+            project_id: project_id.map(str::to_owned),
+            project_name: None,
+            inspection: false,
+            client_evidence: None,
+        }
+    }
+
     pub(crate) fn reconciliation(project_id: &str, evidence: ClientFilesystemEvidence) -> Self {
         Self {
             method: "client_reconcile".to_owned(),

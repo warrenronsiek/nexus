@@ -38,6 +38,7 @@ pub fn unrecorded_hook_response() -> HookResponse {
         retryable: false,
         advisories: Vec::new(),
         diagnostic: Some(INTERNAL_PROCESS_DIAGNOSTIC.into()),
+        remediation_notices: Vec::new(),
     }
 }
 

@@ -77,8 +77,14 @@ impl McpHttpError {
     }
 }
 
-struct DirectInvoker {
+pub(super) struct DirectInvoker {
     dispatcher: RemoteDispatcher,
+}
+
+impl DirectInvoker {
+    pub(super) fn new(dispatcher: RemoteDispatcher) -> Self {
+        Self { dispatcher }
+    }
 }
 
 #[async_trait]

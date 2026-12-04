@@ -9,6 +9,8 @@
 // @spec docs/features/usage-analytics.md
 // @spec docs/features/sos.md
 // @boundary dynamic-json
+#[path = "remote_runtime/frame_relay.rs"]
+mod frame_relay;
 #[path = "remote_runtime/lifecycle_exit.rs"]
 mod lifecycle_exit;
 #[path = "remote_runtime/lifecycle_retry.rs"]

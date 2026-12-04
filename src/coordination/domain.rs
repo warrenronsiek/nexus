@@ -256,6 +256,9 @@ pub struct HookResponse {
     pub advisories: Vec<Advisory>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub diagnostic: Option<String>,
+    /// Pending handoffs addressed to this session that tool hooks have not yet surfaced.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub remediation_notices: Vec<crate::delivery::RemediationNotice>,
 }
 
 impl HookResponse {
@@ -266,6 +269,7 @@ impl HookResponse {
             retryable: false,
             advisories,
             diagnostic: None,
+            remediation_notices: Vec::new(),
         }
     }
 
@@ -276,6 +280,7 @@ impl HookResponse {
             retryable: false,
             advisories: Vec::new(),
             diagnostic: Some(format!("nexus could not record this hook: {error}")),
+            remediation_notices: Vec::new(),
         }
     }
 }

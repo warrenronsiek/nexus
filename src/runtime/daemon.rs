@@ -11,6 +11,7 @@ use crate::coordination::api::{ServiceRequest, ServiceResponse};
 use crate::coordination::domain::HookResponse;
 use crate::coordination::NexusService;
 use crate::coordination::ProjectBinding;
+use crate::runtime::mcp::{self, relay, relay::ForwardOutcome};
 use crate::runtime::protocol::WireRequest;
 use crate::runtime::{bounded_io, daemon_control::DaemonControl, dispatch};
 use anyhow::{Context, Result};
@@ -215,27 +216,76 @@ async fn handle_connection(
         if reply_to_control(&request, peer_uid, &control, &mut writer).await? {
             return Ok(());
         }
-        let response = match request {
-            Ok(request) => {
-                let lifecycle = ServiceRequest::is_lifecycle_method(&request.method);
-                match decode_bound_request(request) {
-                    Ok((request, project)) => {
-                        dispatch::handle(service.clone(), &model_work, request, project).await
-                    }
-                    Err(error) if lifecycle => {
-                        ServiceResponse::Hook(HookResponse::fail_open(error))
-                    }
-                    Err(error) => ServiceResponse::error(error),
-                }
-            }
-            Err(error) => ServiceResponse::error(format!("invalid request: {error}")),
-        };
-        write_json_line(&mut writer, &response).await?;
+        let reply = connection_reply(request, &service, &model_work).await?;
+        write_json_line(&mut writer, &reply).await?;
     }
     Ok(())
 }
 
+/// Answers one local request: forwarded MCP frames run the daemon's own tool protocol, and
+/// lifecycle replies carry the hook text the daemon composed for MCP companions.
+async fn connection_reply(
+    request: std::result::Result<WireRequest, serde_json::Error>,
+    service: &Arc<NexusService>,
+    model_work: &dispatch::ModelWorkScheduler,
+) -> Result<Value> {
+    match request {
+        Ok(request) if request.method == relay::MCP_FRAME_METHOD => {
+            forwarded_reply(request, service, model_work).await
+        }
+        Ok(request) => service_reply(request, service, model_work).await,
+        Err(error) => Ok(serde_json::to_value(ServiceResponse::error(format!(
+            "invalid request: {error}"
+        )))?),
+    }
+}
+
+async fn forwarded_reply(
+    request: WireRequest,
+    service: &Arc<NexusService>,
+    model_work: &dispatch::ModelWorkScheduler,
+) -> Result<Value> {
+    let binding = match request_binding(&request) {
+        Ok(binding) => binding,
+        Err(error) => return Ok(serde_json::to_value(ServiceResponse::error(error))?),
+    };
+    let invoker = DaemonInvoker {
+        service: service.clone(),
+        model_work,
+        binding,
+    };
+    Ok(relay::respond_forwarded(&invoker, request.params).await)
+}
+
+async fn service_reply(
+    request: WireRequest,
+    service: &Arc<NexusService>,
+    model_work: &dispatch::ModelWorkScheduler,
+) -> Result<Value> {
+    let method = request.method.clone();
+    let response = match decode_bound_request(request) {
+        Ok((request, project)) => {
+            dispatch::handle(service.clone(), model_work, request, project).await
+        }
+        Err(error) if ServiceRequest::is_lifecycle_method(&method) => {
+            ServiceResponse::Hook(HookResponse::fail_open(error))
+        }
+        Err(error) => ServiceResponse::error(error),
+    };
+    let mut reply = serde_json::to_value(&response)?;
+    mcp::attach_service_hook_output(&method, &mut reply);
+    Ok(reply)
+}
+
 fn decode_bound_request(request: WireRequest) -> Result<(ServiceRequest, ProjectBinding)> {
+    let binding = request_binding(&request)?;
+    Ok((
+        ServiceRequest::decode(&request.method, request.params)?,
+        binding,
+    ))
+}
+
+fn request_binding(request: &WireRequest) -> Result<ProjectBinding> {
     let project = request
         .project_id
         .as_deref()
@@ -243,11 +293,28 @@ fn decode_bound_request(request: WireRequest) -> Result<(ServiceRequest, Project
         .transpose()
         .map_err(|_| anyhow::anyhow!("invalid request project_id"))?
         .map(str::to_owned);
-    let binding = request.binding(project);
-    Ok((
-        ServiceRequest::decode(&request.method, request.params)?,
-        binding,
-    ))
+    Ok(request.binding(project))
+}
+
+/// Answers forwarded MCP frames inside the daemon, which owns the current tool protocol.
+struct DaemonInvoker<'a> {
+    service: Arc<NexusService>,
+    model_work: &'a dispatch::ModelWorkScheduler,
+    binding: ProjectBinding,
+}
+
+#[async_trait::async_trait]
+impl mcp::ServiceInvoker for DaemonInvoker<'_> {
+    async fn invoke(&self, request: ServiceRequest, _lifecycle: bool) -> Result<Value> {
+        Ok(dispatch::handle(
+            self.service.clone(),
+            self.model_work,
+            request,
+            self.binding.clone(),
+        )
+        .await
+        .to_json())
+    }
 }
 
 async fn reply_to_control(
@@ -314,13 +381,36 @@ pub(crate) async fn inspect_in_project(
 }
 
 async fn send(socket_path: &Path, request: WireRequest) -> Result<Value> {
-    let mut stream = UnixStream::connect(socket_path)
+    let stream = UnixStream::connect(socket_path)
         .await
         .with_context(|| format!("connect {}", socket_path.display()))?;
-    write_json_line(&mut stream, &request).await?;
+    exchange(stream, &request).await
+}
+
+/// Writes one request on an open daemon connection and reads its one-line reply.
+async fn exchange(mut stream: UnixStream, request: &WireRequest) -> Result<Value> {
+    write_json_line(&mut stream, request).await?;
     let mut line = String::new();
     BufReader::new(stream).read_line(&mut line).await?;
     serde_json::from_str(&line).context("decode daemon response")
+}
+
+/// Starts the local daemon and waits until its socket accepts connections.
+async fn start_and_connect(
+    loaded: &LoadedConfig,
+    explicit_config: Option<&Path>,
+) -> Result<UnixStream> {
+    start_daemon(explicit_config)?;
+    for _ in 0..40 {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        if let Ok(stream) = UnixStream::connect(&loaded.config.runtime.socket_path).await {
+            return Ok(stream);
+        }
+    }
+    anyhow::bail!(
+        "Nexus daemon did not become ready at {}",
+        loaded.config.runtime.socket_path.display()
+    )
 }
 
 pub async fn ensure_and_request(
@@ -331,7 +421,31 @@ pub async fn ensure_and_request(
     if let Ok(response) = request(&loaded.config.runtime.socket_path, request_value).await {
         return Ok(response);
     }
+    let stream = start_and_connect(loaded, explicit_config).await?;
+    exchange(stream, &WireRequest::from_service(request_value, None)?).await
+}
 
+/// Offers a host MCP frame to the local daemon, starting it when absent. A frame counts as
+/// unhandled only when no connection was made; once written, the daemon may have acted on it.
+pub(crate) async fn forward(
+    loaded: &LoadedConfig,
+    explicit_config: Option<&Path>,
+    request: WireRequest,
+) -> ForwardOutcome {
+    let stream = match UnixStream::connect(&loaded.config.runtime.socket_path).await {
+        Ok(stream) => stream,
+        Err(_) => match start_and_connect(loaded, explicit_config).await {
+            Ok(stream) => stream,
+            Err(_) => return ForwardOutcome::NotHandled,
+        },
+    };
+    match exchange(stream, &request).await {
+        Ok(reply) => relay::classify_service_reply(reply),
+        Err(error) => ForwardOutcome::Failed(format!("local Nexus daemon: {error:#}")),
+    }
+}
+
+fn start_daemon(explicit_config: Option<&Path>) -> Result<()> {
     let executable = std::env::current_exe()?;
     let mut command = tokio::process::Command::new(executable);
     if let Some(path) = explicit_config {
@@ -343,16 +457,7 @@ pub async fn ensure_and_request(
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
     command.spawn().context("start Nexus daemon")?;
-    for _ in 0..40 {
-        tokio::time::sleep(Duration::from_millis(50)).await;
-        if let Ok(response) = request(&loaded.config.runtime.socket_path, request_value).await {
-            return Ok(response);
-        }
-    }
-    anyhow::bail!(
-        "Nexus daemon did not become ready at {}",
-        loaded.config.runtime.socket_path.display()
-    )
+    Ok(())
 }
 
 #[cfg(test)]
@@ -382,6 +487,58 @@ mod tests {
             !socket.exists(),
             "daemon socket was published before service initialization succeeded"
         );
+    }
+
+    #[tokio::test]
+    async fn the_daemon_answers_forwarded_frames_and_composes_lifecycle_hook_output() {
+        let temporary = tempfile::tempdir().unwrap();
+        let mut config = crate::config::Config::default();
+        config.runtime.socket_path = temporary.path().join("nexus.sock");
+        config.runtime.lock_path = temporary.path().join("nexus.lock");
+        config.storage.database_path = temporary.path().join("nexus.db");
+        let loaded = LoadedConfig {
+            config,
+            sources: Vec::new(),
+            hash: "frame-relay-test".into(),
+        };
+        let daemon = tokio::spawn(serve(loaded.clone()));
+        let socket = loaded.config.runtime.socket_path.clone();
+        for _ in 0..200 {
+            if UnixStream::connect(&socket).await.is_ok() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let context =
+            mcp::McpInvocationContext::remote("host".into(), None, "codex".into()).unwrap();
+        let frame = relay::ForwardedMcpFrame::new(
+            serde_json::json!({"jsonrpc":"2.0","id":11,"method":"tools/call",
+                "params":{"name":"nexus_status","arguments":{}}}),
+            &context,
+        );
+
+        let outcome = forward(
+            &loaded,
+            None,
+            WireRequest::forwarded_mcp(None, serde_json::to_value(&frame).unwrap()),
+        )
+        .await;
+
+        let ForwardOutcome::Answered(reply) = outcome else {
+            panic!("the daemon did not answer the forwarded frame");
+        };
+        assert_eq!(reply["id"], 11, "{reply}");
+        assert_eq!(reply["result"]["isError"], false, "{reply}");
+
+        let hook = ServiceRequest::decode(
+            "pre_tool_use",
+            serde_json::json!({"session_id":"s","agent":"codex","project_root":temporary.path(),
+                "tool_use_id":"t","tool_name":"Read","tool_input":{"file_path":"a.rs"}}),
+        )
+        .unwrap();
+        let lifecycle = request(&socket, &hook).await.unwrap();
+        assert!(lifecycle.get("mcp_hook_output").is_some(), "{lifecycle}");
+        daemon.abort();
     }
 
     #[tokio::test]

@@ -34,6 +34,7 @@ mod records;
 mod session_history;
 mod sos;
 mod store_lock;
+mod tool_notices;
 mod work;
 
 use database::Database;
@@ -81,6 +82,7 @@ pub struct NexusService {
     pub(super) usage: UsageCapture,
     pub(super) memory_consolidation_in_flight: AtomicBool,
     project_catalog: project_catalog::ProjectCatalog,
+    tool_notices: tool_notices::ToolNoticeLedger,
 }
 
 impl NexusService {
@@ -104,7 +106,25 @@ impl NexusService {
             usage,
             memory_consolidation_in_flight: AtomicBool::new(false),
             project_catalog: Default::default(),
+            tool_notices: Default::default(),
         }
+    }
+
+    /// Pending handoffs for this session that its pre-tool hooks have not shown yet. Only the
+    /// pre-tool phase carries them: every adapter renders it, whereas completed and failed tool
+    /// hooks are discarded by some hosts. A notice failure never costs the hook; the next user
+    /// prompt still carries every pending request.
+    fn tool_remediation_notices(
+        &self,
+        store: &mut Store,
+        project_id: &str,
+        context: &super::domain::HookContext,
+    ) -> Vec<crate::delivery::RemediationNotice> {
+        let pending = store
+            .remediation_notices(project_id, &context.agent, &context.session_id)
+            .unwrap_or_default();
+        self.tool_notices
+            .unsurfaced(project_id, &context.agent, &context.session_id, pending)
     }
 
     #[cfg(test)]
@@ -460,7 +480,10 @@ fn pre_tool_use_result(
             remaining,
         )?);
     }
-    Ok(HookResponse::allow(advisories))
+    let mut response = HookResponse::allow(advisories);
+    response.remediation_notices =
+        service.tool_remediation_notices(&mut store, &project.id, &input.context);
+    Ok(response)
 }
 
 fn record_tool_start(
@@ -578,6 +601,8 @@ mod session_history_tests;
 mod store_contention_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tool_notice_tests;
 
 pub(super) fn lifecycle_failure(error: anyhow::Error) -> HookResponse {
     let retryable = error.is::<LifecycleStoreBusy>();

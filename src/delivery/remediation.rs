@@ -26,8 +26,8 @@ pub enum RemediationDelivery {
     Unknown,
 }
 
-#[derive(Debug, Clone, Serialize)]
-pub(crate) struct RemediationNotice {
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemediationNotice {
     pub id: String,
     pub title: String,
     pub message: String,

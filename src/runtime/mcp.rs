@@ -46,10 +46,13 @@ mod evals_schema;
 mod git_intents;
 mod hook_output;
 mod reconciliation;
+pub(crate) mod relay;
 mod tool_definitions;
 mod work_schema;
 use hook_output::{add_hook_context, hook_text};
-pub(crate) use hook_output::{pre_tool_advisory_text, prompt_injection_text, PromptGuidance};
+pub(crate) use hook_output::{
+    attach_service_hook_output, pre_tool_advisory_text, prompt_injection_text, PromptGuidance,
+};
 #[cfg(test)]
 use reconciliation::MAX_ACTIVE_CLIENT_SESSIONS;
 use reconciliation::{spawn_remote_reconciler, ConfiguredInvoker};
@@ -113,6 +116,18 @@ pub(crate) trait ServiceInvoker: Send + Sync {
             json!({"ok":true,"scope":"unavailable","available":false,"reason":"local_capture_not_exposed"}),
         )
     }
+    /// Offers a host frame to the service that owns the tool protocol. Invokers that are
+    /// themselves the service answer every frame directly.
+    async fn forward(&self, _frame: &relay::ForwardedMcpFrame) -> relay::ForwardOutcome {
+        relay::ForwardOutcome::NotHandled
+    }
+    /// Lets the forwarding companion keep local observations for a frame the service answered.
+    async fn observe_forwarded(
+        &self,
+        _frame: &relay::ForwardedMcpFrame,
+        _context: &McpInvocationContext,
+    ) {
+    }
 }
 
 /// Answers each request on its own task. Hosts multiplex hooks from many threads and
@@ -155,7 +170,7 @@ pub async fn serve_stdio(
             responses.clone(),
         );
         tokio::spawn(async move {
-            let response = respond(invoker.as_ref(), &invocation_context, id, request).await;
+            let response = relay::relay(invoker.as_ref(), &invocation_context, id, request).await;
             let _ = responses
                 .send(QueuedResponse {
                     value: response,
