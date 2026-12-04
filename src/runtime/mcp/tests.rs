@@ -16,6 +16,7 @@ mod concerns;
 mod evals;
 mod papercuts_schema;
 mod sos;
+mod tool_schemas;
 
 fn configured_invoker(claim_ttl: Duration) -> ConfiguredInvoker {
     let loaded = LoadedConfig {

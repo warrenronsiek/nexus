@@ -13,6 +13,12 @@ so a slow operation cannot retain all blocking workers through an unbounded queu
 of mutex waiters. Lifecycle acquisition keeps its separate 100 ms fail-open
 budget and retry semantics. Acquisition failure starts no feature operation.
 
+Every advertised MCP tool declares a top-level object `inputSchema`, as the MCP
+specification requires. The tool catalog applies this once to every definition,
+including schemas generated from tagged action enums, whose top-level `oneOf`
+branches are already objects. Clients such as Claude Code reject the entire
+`tools/list` response when any tool omits it.
+
 ## What this feature does
 
 Runtime connects agent hosts and people to the coordination core. It provides the command-line interface, a configurable local-or-remote companion client, a local Unix-socket daemon, an authenticated HTTP service, MCP stdio and Streamable HTTP servers, the authenticated read-only `nexus web` browser application, MCP resources, generated hook configuration for Codex, Claude, and Antigravity (`agy`), the agent-memory background scheduler, asynchronous papercut review and SOS triage dispatch, and the `nexus exec -- PROGRAM [ARG ...]` analytics fallback.
