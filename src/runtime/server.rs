@@ -22,7 +22,7 @@ pub use browser::{
 };
 pub use secret::{load_or_generate_secret, LoadedServerSecret, ServerSecret};
 
-use super::{dispatch, protocol::WireRequest};
+use super::{dispatch, mcp, protocol::WireRequest};
 use crate::agents::model;
 use crate::coordination::api::{ServiceRequest, ServiceResponse};
 use crate::coordination::client_evidence::ClientFilesystemEvidence;
@@ -334,11 +334,21 @@ async fn api_request(State(state): State<Arc<ServerState>>, body: Bytes) -> Resp
         )
         .await;
     }
+    if method == mcp::relay::MCP_FRAME_METHOD {
+        let invoker = mcp_http::DirectInvoker::new(RemoteDispatcher::new(&state, binding));
+        let reply = mcp::relay::respond_forwarded(&invoker, params).await;
+        return (StatusCode::OK, Json(reply)).into_response();
+    }
+    let lifecycle_method = method.clone();
     match RemoteDispatcher::new(&state, binding)
         .dispatch_wire(method, params, client_evidence)
         .await
     {
-        Ok(response) => (StatusCode::OK, Json(response.to_json())).into_response(),
+        Ok(response) => {
+            let mut reply = response.to_json();
+            mcp::attach_service_hook_output(&lifecycle_method, &mut reply);
+            (StatusCode::OK, Json(reply)).into_response()
+        }
         Err(response) => *response,
     }
 }

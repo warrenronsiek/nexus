@@ -117,6 +117,34 @@ impl ServiceInvoker for ConfiguredInvoker {
         Ok(self.client.capture_health().await)
     }
 
+    async fn forward(
+        &self,
+        frame: &super::relay::ForwardedMcpFrame,
+    ) -> super::relay::ForwardOutcome {
+        self.client.forward_mcp_frame(frame).await
+    }
+
+    /// Inventory reports feed this host's usage analytics, as they did when answered locally.
+    async fn observe_forwarded(
+        &self,
+        frame: &super::relay::ForwardedMcpFrame,
+        context: &super::McpInvocationContext,
+    ) {
+        if frame.tool_method() != Some("analytics") {
+            return;
+        }
+        let arguments = frame
+            .frame
+            .pointer("/params/arguments")
+            .cloned()
+            .unwrap_or_else(|| serde_json::json!({}));
+        if let Ok(request) = super::bind_tool_context("analytics", arguments, context)
+            .and_then(|arguments| ServiceRequest::decode("analytics", arguments))
+        {
+            self.client.observe(&request);
+        }
+    }
+
     async fn invoke(&self, request: ServiceRequest, lifecycle: bool) -> Result<Value> {
         if lifecycle {
             let (request, client) = match self.checkouts.resolve(request, self.client.clone()).await

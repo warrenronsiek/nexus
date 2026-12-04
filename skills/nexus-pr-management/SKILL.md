@@ -229,7 +229,8 @@ in several. Use an explicit `--id` and replay the same request for a delivery
 retry. The MCP equivalents are `remediate`, `remediation_status`, and
 `acknowledge` on `nexus_delivery`.
 
-The recipient's next supported prompt can surface a bounded preview.
+A working recipient sees a bounded preview on its next tool call, once, and on
+each supported prompt until it acknowledges.
 `nexus delivery inbox` lists pending requests. After viewing the request, the
 addressed agent can run `nexus delivery acknowledge REQUEST_ID` from the same
 bound host identity. Status reports request state, verified receipt, explicit

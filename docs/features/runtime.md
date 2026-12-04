@@ -19,6 +19,35 @@ including schemas generated from tagged action enums, whose top-level `oneOf`
 branches are already objects. Clients such as Claude Code reject the entire
 `tools/list` response when any tool omits it.
 
+### The stdio companion relays the tool protocol to the service
+
+Agent hosts keep one `nexus mcp` process for the life of a session, so a protocol
+compiled into that process would stay at whatever version the session started
+with. The companion therefore owns only what depends on its machine: stdio
+framing, the host's session, agent and working directory, and lifecycle hooks,
+which resolve the host checkout and attach local work-capture and filesystem
+evidence. `nexus_capture_health` also stays local because it reports the
+companion itself. Every other frame — `initialize`, `tools/list`, resources and
+non-lifecycle tool calls — is forwarded unchanged as one `mcp_frame` wire request
+to the configured service, the local daemon or the remote server, with the
+host identity beside it. The service answers it with its own catalog, argument
+binding and results, so updating the service updates running sessions.
+
+For lifecycle responses the service also returns the hook text it composed in
+`mcp_hook_output`; the companion adopts that field, including an explicit null for
+silence, instead of composing text itself. A companion that predates the field
+ignores it.
+
+The relay never repeats a side effect. The companion answers a frame with its
+embedded protocol only when the service provably did not handle it: the
+service was unreachable, rejected the request before dispatch, or predates frame
+relay and answered without a JSON-RPC envelope. Any failure after the frame may
+have reached the service returns a JSON-RPC internal error naming the cause and
+stating that the request was not retried. Forwarded frames keep the ordinary
+transport bounds: complete registry exports use the unbounded registry response
+policy and explicit analysis keeps the analyst deadline. A successful forwarded
+`nexus_analytics` call still feeds the companion's local usage analytics.
+
 ## What this feature does
 
 Runtime connects agent hosts and people to the coordination core. It provides the command-line interface, a configurable local-or-remote companion client, a local Unix-socket daemon, an authenticated HTTP service, MCP stdio and Streamable HTTP servers, the authenticated read-only `nexus web` browser application, MCP resources, generated hook configuration for Codex, Claude, and Antigravity (`agy`), the agent-memory background scheduler, asynchronous papercut review and SOS triage dispatch, and the `nexus exec -- PROGRAM [ARG ...]` analytics fallback.

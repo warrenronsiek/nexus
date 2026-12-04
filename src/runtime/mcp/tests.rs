@@ -14,7 +14,9 @@ use std::time::{Duration, Instant};
 mod capture_health;
 mod concerns;
 mod evals;
+mod hook_delivery;
 mod papercuts_schema;
+mod relay;
 mod sos;
 mod tool_schemas;
 

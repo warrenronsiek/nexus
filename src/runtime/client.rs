@@ -252,6 +252,13 @@ impl NexusClient {
         }
     }
 
+    /// Records local usage analytics for a request the service answered on this host's behalf.
+    pub(crate) fn observe(&self, request: &ServiceRequest) {
+        if let Some(analytics) = &self.analytics {
+            analytics.observe(request);
+        }
+    }
+
     pub(crate) fn configuration_hash(&self) -> &str {
         &self.loaded.hash
     }
@@ -358,15 +365,19 @@ impl NexusClient {
 
     fn remote_request_timeout(&self, request: &ServiceRequest) -> Duration {
         match request {
-            ServiceRequest::Analyze(_) => Duration::from_secs(
-                self.loaded
-                    .config
-                    .analyst
-                    .timeout_seconds
-                    .saturating_add(MODEL_REQUEST_MARGIN.as_secs()),
-            ),
+            ServiceRequest::Analyze(_) => self.analyst_request_timeout(),
             _ => self.request_timeout,
         }
+    }
+
+    fn analyst_request_timeout(&self) -> Duration {
+        Duration::from_secs(
+            self.loaded
+                .config
+                .analyst
+                .timeout_seconds
+                .saturating_add(MODEL_REQUEST_MARGIN.as_secs()),
+        )
     }
 
     async fn remote_secret<'a>(&'a self, remote: &'a RemoteClientConfig) -> Result<&'a Secret> {
@@ -485,5 +496,6 @@ async fn load_remote_secret(
     Ok(Secret(value))
 }
 
+mod frame_forward;
 #[cfg(test)]
 mod tests;
