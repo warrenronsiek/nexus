@@ -45,7 +45,7 @@ pub(super) const SKILL_NAMES: [&str; 23] = [
     "nexus-pr-management",
     "nexus-audit",
 ];
-pub(super) const SKILL_FILES: [(&str, &str); 51] = [
+pub(super) const SKILL_FILES: [(&str, &str); 52] = [
     (
         "code-architect/SKILL.md",
         include_str!("../skills/code-architect/SKILL.md"),
@@ -190,6 +190,10 @@ pub(super) const SKILL_FILES: [(&str, &str); 51] = [
     (
         "nexus-setup/references/integration.md",
         include_str!("../skills/nexus-setup/references/integration.md"),
+    ),
+    (
+        "nexus-setup/references/agent-instructions.md",
+        include_str!("../skills/nexus-setup/references/agent-instructions.md"),
     ),
     (
         "nexus-sos/SKILL.md",

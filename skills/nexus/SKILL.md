@@ -30,7 +30,7 @@ commands. See [setup and updates](../nexus-setup/SKILL.md) for version checks.
 
 | Feature | How it relates to existing work | Skill |
 | --- | --- | --- |
-| `installation` | Install the binary, bundled skills, host integrations, and repository binding. | [nexus-setup](../nexus-setup/SKILL.md) |
+| `installation` | Install the binary, bundled skills, host integrations, and repository binding, and tell the repository's agents when Nexus is required. | [nexus-setup](../nexus-setup/SKILL.md) |
 | `configuration` | Keep hosts and worktrees on the intended local or remote project and configuration. | [nexus-setup](../nexus-setup/SKILL.md) |
 | `runtime` | Integrate through CLI, MCP, and existing lifecycle hooks using the selected transport. | [nexus-setup](../nexus-setup/SKILL.md) |
 | `coordination` | Observe active sessions, claims, overlaps, and Git reconciliation while editing. | [nexus-coordination](../nexus-coordination/SKILL.md) |
