@@ -17,6 +17,7 @@ use crate::config::{ClientConfig, LoadedConfig, RemoteClientConfig};
 use crate::coordination::api::{PapercutCommand, ServiceRequest, SosCommand};
 use crate::coordination::client_evidence::{ClientEvidencePlan, ClientFilesystemEvidence};
 use crate::coordination::domain::HookResponse;
+use crate::runtime::mcp::relay::ForwardedMcpFrame;
 use crate::secret_file::{validate_bearer_secret, OpenedSecretFile};
 use anyhow::{bail, Context, Result};
 use serde_json::Value;
@@ -49,6 +50,15 @@ impl RemoteResponsePolicy {
                     ..
                 })
         ) {
+            Self::CompleteRegistry
+        } else {
+            Self::Bounded
+        }
+    }
+
+    /// Forwarded MCP frames carry the same complete-registry exports as typed dump requests.
+    fn for_forwarded(frame: &ForwardedMcpFrame) -> Self {
+        if frame.exports_registry() {
             Self::CompleteRegistry
         } else {
             Self::Bounded
@@ -332,37 +342,6 @@ impl NexusClient {
         Ok(())
     }
 
-    async fn send_remote(
-        &self,
-        remote: &RemoteClientConfig,
-        request: &WireRequest,
-        timeout: Duration,
-        response_policy: RemoteResponsePolicy,
-    ) -> Result<Value> {
-        let secret = self.remote_secret(remote).await?;
-        let endpoint = format!(
-            "{}/api/v1/request",
-            remote.endpoint.trim().trim_end_matches('/')
-        );
-        let response = self
-            .http
-            .post(endpoint)
-            .bearer_auth(secret.expose())
-            .json(request)
-            .timeout(timeout)
-            .send()
-            .await
-            .context("connect to remote Nexus service")?;
-        let status = response.status();
-        if status == reqwest::StatusCode::UNAUTHORIZED {
-            bail!("remote Nexus rejected the configured bearer secret");
-        }
-        if !status.is_success() {
-            bail!("remote Nexus request failed with HTTP {status}");
-        }
-        response_policy.decode(response).await
-    }
-
     fn remote_request_timeout(&self, request: &ServiceRequest) -> Duration {
         match request {
             ServiceRequest::Analyze(_) => self.analyst_request_timeout(),
@@ -497,5 +476,6 @@ async fn load_remote_secret(
 }
 
 mod frame_forward;
+mod remote_transport;
 #[cfg(test)]
 mod tests;

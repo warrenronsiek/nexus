@@ -173,13 +173,15 @@ feature. Ambiguity across recipients requires an explicit recipient. Callers
 that supply a request ID can safely retry the identical request. A host prompt
 hook includes a bounded, untrusted handoff preview for the exact addressed
 agent and session. The preview may be offered again until the recipient
-acknowledges. The recipient's pre-tool and post-tool hooks also carry each
-pending request once, so a working agent sees a handoff within one tool call
-rather than at its user's next prompt. The service process keeps a bounded
-record of requests already shown through tool hooks; it is deliberately not
-durable, so a restart can show a request once more. Failed-tool hooks do not
-carry handoffs because the next call does. An idle agent with no hook activity
-still receives the request on its next prompt. Receipt is confirmed through the bound recipient context. The
+acknowledges. The recipient's pre-tool hook also carries each pending request
+once, so a working agent sees a handoff before its next tool call rather than
+at its user's next prompt. Only the pre-tool phase carries handoffs because
+every adapter renders it; completed- and failed-tool responses are discarded by
+some hosts, and marking a request shown there would lose it until the next
+prompt. The service process keeps a bounded record of requests already shown
+through pre-tool hooks; it is deliberately not durable, so a restart can show a
+request once more. An idle agent with no hook activity still receives the
+request on its next prompt. Receipt is confirmed through the bound recipient context. The
 sender can reread request state, observed presence and session last-seen time,
 and verified receipt independently.
 

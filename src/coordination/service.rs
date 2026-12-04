@@ -110,8 +110,10 @@ impl NexusService {
         }
     }
 
-    /// Pending handoffs for this session that its tool hooks have not shown yet. A notice
-    /// failure never costs the hook: the next user prompt still carries every pending request.
+    /// Pending handoffs for this session that its pre-tool hooks have not shown yet. Only the
+    /// pre-tool phase carries them: every adapter renders it, whereas completed and failed tool
+    /// hooks are discarded by some hosts. A notice failure never costs the hook; the next user
+    /// prompt still carries every pending request.
     fn tool_remediation_notices(
         &self,
         store: &mut Store,
@@ -193,10 +195,7 @@ impl NexusService {
                 },
                 ignored_advisory_policy,
             )?;
-            let mut response = HookResponse::allow(Vec::new());
-            response.remediation_notices =
-                self.tool_remediation_notices(&mut store, &project.id, &input.context);
-            Ok(response)
+            Ok(HookResponse::allow(Vec::new()))
         })();
         ServiceResponse::Hook(result.unwrap_or_else(lifecycle_failure))
     }

@@ -381,13 +381,36 @@ pub(crate) async fn inspect_in_project(
 }
 
 async fn send(socket_path: &Path, request: WireRequest) -> Result<Value> {
-    let mut stream = UnixStream::connect(socket_path)
+    let stream = UnixStream::connect(socket_path)
         .await
         .with_context(|| format!("connect {}", socket_path.display()))?;
-    write_json_line(&mut stream, &request).await?;
+    exchange(stream, &request).await
+}
+
+/// Writes one request on an open daemon connection and reads its one-line reply.
+async fn exchange(mut stream: UnixStream, request: &WireRequest) -> Result<Value> {
+    write_json_line(&mut stream, request).await?;
     let mut line = String::new();
     BufReader::new(stream).read_line(&mut line).await?;
     serde_json::from_str(&line).context("decode daemon response")
+}
+
+/// Starts the local daemon and waits until its socket accepts connections.
+async fn start_and_connect(
+    loaded: &LoadedConfig,
+    explicit_config: Option<&Path>,
+) -> Result<UnixStream> {
+    start_daemon(explicit_config)?;
+    for _ in 0..40 {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        if let Ok(stream) = UnixStream::connect(&loaded.config.runtime.socket_path).await {
+            return Ok(stream);
+        }
+    }
+    anyhow::bail!(
+        "Nexus daemon did not become ready at {}",
+        loaded.config.runtime.socket_path.display()
+    )
 }
 
 pub async fn ensure_and_request(
@@ -398,17 +421,8 @@ pub async fn ensure_and_request(
     if let Ok(response) = request(&loaded.config.runtime.socket_path, request_value).await {
         return Ok(response);
     }
-    start_daemon(explicit_config)?;
-    for _ in 0..40 {
-        tokio::time::sleep(Duration::from_millis(50)).await;
-        if let Ok(response) = request(&loaded.config.runtime.socket_path, request_value).await {
-            return Ok(response);
-        }
-    }
-    anyhow::bail!(
-        "Nexus daemon did not become ready at {}",
-        loaded.config.runtime.socket_path.display()
-    )
+    let stream = start_and_connect(loaded, explicit_config).await?;
+    exchange(stream, &WireRequest::from_service(request_value, None)?).await
 }
 
 /// Offers a host MCP frame to the local daemon, starting it when absent. A frame counts as
@@ -418,29 +432,16 @@ pub(crate) async fn forward(
     explicit_config: Option<&Path>,
     request: WireRequest,
 ) -> ForwardOutcome {
-    let socket_path = &loaded.config.runtime.socket_path;
-    let mut stream = UnixStream::connect(socket_path).await.ok();
-    if stream.is_none() && start_daemon(explicit_config).is_ok() {
-        for _ in 0..40 {
-            tokio::time::sleep(Duration::from_millis(50)).await;
-            stream = UnixStream::connect(socket_path).await.ok();
-            if stream.is_some() {
-                break;
-            }
-        }
-    }
-    let Some(mut stream) = stream else {
-        return ForwardOutcome::NotHandled;
+    let stream = match UnixStream::connect(&loaded.config.runtime.socket_path).await {
+        Ok(stream) => stream,
+        Err(_) => match start_and_connect(loaded, explicit_config).await {
+            Ok(stream) => stream,
+            Err(_) => return ForwardOutcome::NotHandled,
+        },
     };
-    if write_json_line(&mut stream, &request).await.is_err() {
-        return ForwardOutcome::Failed("local Nexus daemon connection closed".into());
-    }
-    let mut line = String::new();
-    match BufReader::new(stream).read_line(&mut line).await {
-        Ok(_) => serde_json::from_str(&line)
-            .map(relay::classify_service_reply)
-            .unwrap_or_else(|_| ForwardOutcome::Failed("local Nexus daemon reply".into())),
-        Err(error) => ForwardOutcome::Failed(format!("local Nexus daemon: {error}")),
+    match exchange(stream, &request).await {
+        Ok(reply) => relay::classify_service_reply(reply),
+        Err(error) => ForwardOutcome::Failed(format!("local Nexus daemon: {error:#}")),
     }
 }
 

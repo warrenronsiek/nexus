@@ -318,3 +318,81 @@ fn concern_dump_is_complete_but_routine_concern_queries_remain_bounded() {
         );
     }
 }
+
+async fn reply_once(status: &'static str, body: &'static str) -> std::net::SocketAddr {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        read_request_headers(&mut stream).await;
+        let response = format!(
+            "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        stream.write_all(response.as_bytes()).await.unwrap();
+    });
+    address
+}
+
+/// The forward path and the ordinary request path share one remote send, so a frame counts
+/// as unhandled exactly when the service could not have acted on it.
+#[tokio::test]
+async fn forwarded_frames_are_classified_by_whether_the_service_could_have_acted() {
+    let context =
+        crate::runtime::mcp::McpInvocationContext::remote("host".into(), None, "codex".into())
+            .unwrap();
+    let frame = ForwardedMcpFrame::new(
+        serde_json::json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}),
+        &context,
+    );
+    let outcome = |status: &'static str, body: &'static str| {
+        let frame = frame.clone();
+        async move {
+            let (_temporary, client) =
+                remote_client(reply_once(status, body).await, Duration::from_secs(5));
+            client.forward_mcp_frame(&frame).await
+        }
+    };
+    use crate::runtime::mcp::relay::ForwardOutcome;
+    assert!(matches!(
+        outcome("401 Unauthorized", "").await,
+        ForwardOutcome::NotHandled
+    ));
+    assert!(matches!(
+        outcome(
+            "200 OK",
+            r#"{"ok":false,"error":"unknown method: mcp_frame"}"#
+        )
+        .await,
+        ForwardOutcome::NotHandled
+    ));
+    assert!(matches!(
+        outcome("200 OK", r#"{"jsonrpc":"2.0","id":1,"result":{}}"#).await,
+        ForwardOutcome::Answered(_)
+    ));
+    assert!(matches!(
+        outcome("500 Internal Server Error", "").await,
+        ForwardOutcome::Failed(_)
+    ));
+
+    let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = closed.local_addr().unwrap();
+    drop(closed);
+    let (_temporary, client) = remote_client(address, Duration::from_secs(5));
+    assert!(matches!(
+        client.forward_mcp_frame(&frame).await,
+        ForwardOutcome::NotHandled
+    ));
+
+    let (_temporary, client) = remote_client(
+        reply_once("401 Unauthorized", "").await,
+        Duration::from_secs(5),
+    );
+    let error = client.request(&ServiceRequest::Status).await.unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("rejected the configured bearer secret"),
+        "{error}"
+    );
+}

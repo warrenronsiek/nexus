@@ -25,25 +25,20 @@ fn context_of(result: &Value) -> &str {
 }
 
 #[test]
-fn pre_and_post_tool_hooks_surface_pending_handoffs_with_their_own_event() {
-    for (method, event) in [
-        ("pre_tool_use", "PreToolUse"),
-        ("post_tool_use", "PostToolUse"),
-    ] {
-        let mut result = notice_result(json!({}));
-        add_hook_context(method, &mut result);
-        assert_eq!(result["hookSpecificOutput"]["hookEventName"], event);
-        let context = context_of(&result);
-        assert!(
-            context.starts_with("Nexus remediation requests"),
-            "{context}"
-        );
-        assert!(context.contains("- req-1 · Fix the hang"), "{context}");
-        assert!(
-            context.contains("Shard 3 &lt;stalls&gt;"),
-            "untrusted text stays escaped: {context}"
-        );
-    }
+fn pre_tool_hooks_surface_pending_handoffs() {
+    let mut result = notice_result(json!({}));
+    add_hook_context("pre_tool_use", &mut result);
+    assert_eq!(result["hookSpecificOutput"]["hookEventName"], "PreToolUse");
+    let context = context_of(&result);
+    assert!(
+        context.starts_with("Nexus remediation requests"),
+        "{context}"
+    );
+    assert!(context.contains("- req-1 · Fix the hang"), "{context}");
+    assert!(
+        context.contains("Shard 3 &lt;stalls&gt;"),
+        "untrusted text stays escaped: {context}"
+    );
 }
 
 #[test]

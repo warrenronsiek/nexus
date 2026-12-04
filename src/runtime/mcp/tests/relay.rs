@@ -236,7 +236,7 @@ fn registry_exports_use_the_complete_response_policy() {
 fn companions_adopt_hook_output_composed_by_the_service() {
     let mut response = json!({"permitted":true,"recorded":true,"advisories":[],
         "remediation_notices":[{"id":"r","title":"t","message":"m"}]});
-    attach_service_hook_output("post_tool_use", &mut response);
+    attach_service_hook_output("pre_tool_use", &mut response);
     assert!(response["mcp_hook_output"]["additionalContext"]
         .as_str()
         .unwrap()
@@ -244,15 +244,15 @@ fn companions_adopt_hook_output_composed_by_the_service() {
 
     let mut adopted = response.clone();
     adopted["remediation_notices"] = json!([]);
-    hook_output::add_hook_context("post_tool_use", &mut adopted);
+    hook_output::add_hook_context("pre_tool_use", &mut adopted);
     assert!(adopted.get("mcp_hook_output").is_none());
     assert_eq!(adopted["hookSpecificOutput"], response["mcp_hook_output"]);
 
     let mut silent = json!({"permitted":true,"recorded":true,"advisories":[]});
-    attach_service_hook_output("post_tool_use", &mut silent);
+    attach_service_hook_output("pre_tool_use", &mut silent);
     assert!(silent["mcp_hook_output"].is_null());
     silent["remediation_notices"] = json!([{"id":"stale","title":"t","message":"m"}]);
-    hook_output::add_hook_context("post_tool_use", &mut silent);
+    hook_output::add_hook_context("pre_tool_use", &mut silent);
     assert!(
         silent.get("hookSpecificOutput").is_none(),
         "service silence is not recomposed"

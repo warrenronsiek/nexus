@@ -30,8 +30,8 @@ pub(crate) fn prompt_injection_text(mut result: Value, guidance: PromptGuidance)
 }
 
 pub(crate) fn pre_tool_advisory_text(mut result: Value) -> Option<String> {
-    add_pre_tool_context("pre_tool_use", &mut result);
-    add_tool_remediation_context("pre_tool_use", &mut result);
+    add_pre_tool_context(&mut result);
+    add_tool_remediation_context(&mut result);
     result
         .pointer("/hookSpecificOutput/additionalContext")
         .and_then(Value::as_str)
@@ -80,20 +80,15 @@ pub(super) fn add_hook_context(method: &str, result: &mut Value) {
         add_memory_context(result);
         add_coordination_guidance(result);
         add_remediation_context(result);
-    } else {
-        add_pre_tool_context(method, result);
-        add_tool_remediation_context(method, result);
+    } else if method == "pre_tool_use" {
+        add_pre_tool_context(result);
+        add_tool_remediation_context(result);
     }
 }
 
-/// Tool hooks carry each pending handoff once, so a working agent sees it within one call
-/// instead of waiting for its user's next prompt.
-fn add_tool_remediation_context(method: &str, result: &mut Value) {
-    let event = match method {
-        "pre_tool_use" => "PreToolUse",
-        "post_tool_use" => "PostToolUse",
-        _ => return,
-    };
+/// The pre-tool hook carries each pending handoff once, so a working agent sees it before its
+/// next call instead of waiting for its user's next prompt.
+fn add_tool_remediation_context(result: &mut Value) {
     let has_notices = result
         .get("remediation_notices")
         .and_then(Value::as_array)
@@ -103,7 +98,7 @@ fn add_tool_remediation_context(method: &str, result: &mut Value) {
     };
     object
         .entry("hookSpecificOutput")
-        .or_insert_with(|| json!({"hookEventName":event}));
+        .or_insert_with(|| json!({"hookEventName":"PreToolUse"}));
     add_remediation_context(result);
 }
 
@@ -236,10 +231,7 @@ fn escape_memory_content(content: &str) -> String {
         .replace('>', "&gt;")
 }
 
-fn add_pre_tool_context(method: &str, result: &mut Value) {
-    if method != "pre_tool_use" {
-        return;
-    }
+fn add_pre_tool_context(result: &mut Value) {
     let Some(items) = result.get("advisories").and_then(Value::as_array) else {
         return;
     };

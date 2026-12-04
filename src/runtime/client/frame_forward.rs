@@ -1,6 +1,7 @@
 // @feature runtime
 // @spec docs/features/runtime.md
 // @boundary dynamic-json: forwarded MCP frames stay opaque JSON-RPC until the service decodes them.
+use super::remote_transport::RemoteFailure;
 use super::{daemon, NexusClient, RemoteResponsePolicy, WireRequest};
 use crate::config::{ClientConfig, RemoteClientConfig};
 use crate::runtime::mcp::relay::{classify_service_reply, ForwardOutcome, ForwardedMcpFrame};
@@ -32,9 +33,6 @@ impl NexusClient {
         frame: &ForwardedMcpFrame,
         params: Value,
     ) -> ForwardOutcome {
-        let Ok(secret) = self.remote_secret(remote).await else {
-            return ForwardOutcome::NotHandled;
-        };
         let wire = WireRequest::forwarded_mcp(Some(remote.project_id.trim()), params)
             .named(remote.project_name.as_deref());
         let timeout = if frame.tool_method() == Some("analyze") {
@@ -42,39 +40,20 @@ impl NexusClient {
         } else {
             self.request_timeout
         };
-        let endpoint = format!(
-            "{}/api/v1/request",
-            remote.endpoint.trim().trim_end_matches('/')
-        );
-        let response = match self
-            .http
-            .post(endpoint)
-            .bearer_auth(secret.expose())
-            .json(&wire)
-            .timeout(timeout)
-            .send()
+        match self
+            .post_remote(
+                remote,
+                &wire,
+                timeout,
+                RemoteResponsePolicy::for_forwarded(frame),
+            )
             .await
         {
-            Ok(response) => response,
-            Err(error) if error.is_connect() => return ForwardOutcome::NotHandled,
-            Err(error) => return ForwardOutcome::Failed(format!("remote Nexus: {error}")),
-        };
-        let status = response.status();
-        if status.is_client_error() {
-            // Rejected before dispatch: authentication or request validation.
-            return ForwardOutcome::NotHandled;
-        }
-        if !status.is_success() {
-            return ForwardOutcome::Failed(format!("remote Nexus returned HTTP {status}"));
-        }
-        let policy = if frame.exports_registry() {
-            RemoteResponsePolicy::CompleteRegistry
-        } else {
-            RemoteResponsePolicy::Bounded
-        };
-        match policy.decode(response).await {
             Ok(reply) => classify_service_reply(reply),
-            Err(error) => ForwardOutcome::Failed(format!("remote Nexus reply: {error}")),
+            Err(RemoteFailure::NotDispatched(_)) => ForwardOutcome::NotHandled,
+            Err(RemoteFailure::Uncertain(error)) => {
+                ForwardOutcome::Failed(format!("remote Nexus: {error:#}"))
+            }
         }
     }
 }
