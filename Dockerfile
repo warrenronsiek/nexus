@@ -23,7 +23,10 @@ ARG NEXUS_RELEASE_REVISION="unknown"
 LABEL org.opencontainers.image.source="https://github.com/warrenronsiek/nexus" \
       org.opencontainers.image.revision=${NEXUS_RELEASE_REVISION}
 
+# The base tag can lag Debian security releases; upgrade so each build ships every
+# published fix for the packages it contains.
 RUN apt-get update \
+    && apt-get upgrade --yes \
     && apt-get install --yes --no-install-recommends ca-certificates curl libpq5 \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --uid 10001 nexus \
