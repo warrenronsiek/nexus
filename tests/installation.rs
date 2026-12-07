@@ -1,5 +1,7 @@
 // @feature work-history
 // @spec docs/features/work-history.md
+// @feature tickets
+// @spec docs/features/tickets.md
 // @feature installation
 // @feature delivery-coordination
 // @spec docs/features/delivery-coordination.md
@@ -119,6 +121,7 @@ fn machine_setup_installs_feature_skills_and_refreshes_bundled_content() {
         "nexus-agent-traces",
         "nexus-observability",
         "nexus-development",
+        "nexus-tickets",
         "nexus-build-eval",
         "nexus-eval-audit",
         "nexus-hillclimb",
@@ -175,6 +178,7 @@ fn seed_stale_skills(roots: &[std::path::PathBuf]) {
             ("functional-rust", "SKILL.md"),
             ("nexus", "SKILL.md"),
             ("nexus-build-eval", "SKILL.md"),
+            ("nexus-tickets", "SKILL.md"),
             ("nexus-work-history", "SKILL.md"),
         ] {
             let skill = root.join("skills").join(name);
@@ -234,6 +238,7 @@ fn assert_installed_skills(root: &Path, names: &[&str]) {
         "functional-rust",
         "nexus",
         "nexus-build-eval",
+        "nexus-tickets",
         "nexus-work-history",
     ] {
         assert_eq!(

@@ -1,3 +1,5 @@
+// @feature tickets
+// @spec docs/features/tickets.md
 // @feature audit-registry
 // @spec docs/features/audit-registry.md
 // @feature delivery-coordination
@@ -40,6 +42,7 @@ mod sos;
 mod store;
 #[cfg(test)]
 mod test_support;
+mod tickets;
 #[cfg(all(test, feature = "sqlite"))]
 mod trace_contract_tests;
 mod transaction;

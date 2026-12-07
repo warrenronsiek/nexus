@@ -204,28 +204,59 @@ fn application_trace_reads_are_closed_project_scoped_and_content_is_opt_in() {
     .is_err());
 }
 
+fn prepare_read(
+    query: serde_json::Value,
+    project: Option<&str>,
+) -> Result<(ServiceRequest, Option<String>), serde_json::Error> {
+    serde_json::from_value::<read::ReadEnvelope>(
+        serde_json::json!({"project_id":project,"query":query}),
+    )
+    .and_then(|request| request.prepare(false).map_err(serde::de::Error::custom))
+}
+
 #[test]
 fn audit_browser_reads_are_scoped_and_closed() {
-    let request = |query, project| {
-        serde_json::from_value::<read::ReadEnvelope>(
-            serde_json::json!({"project_id":project,"query":query}),
-        )
-        .and_then(|request| request.prepare(false).map_err(serde::de::Error::custom))
-    };
-    assert!(request(
+    assert!(prepare_read(
         serde_json::json!({"kind":"audit_list","filter":{"control_key":"review"}}),
         Some("audit")
     )
     .is_ok());
-    assert!(request(
+    assert!(prepare_read(
         serde_json::json!({"kind":"audit_get","run_id":"run-1","cutoff":12}),
         Some("audit")
     )
     .is_ok());
-    assert!(request(serde_json::json!({"kind":"audit_list"}), None).is_err());
-    assert!(request(
+    assert!(prepare_read(serde_json::json!({"kind":"audit_list"}), None).is_err());
+    assert!(prepare_read(
         serde_json::json!({"kind":"audit_append","record":{}}),
         Some("audit")
     )
     .is_err());
+}
+
+#[test]
+fn ticket_browser_reads_are_project_scoped_and_closed() {
+    assert!(prepare_read(
+        serde_json::json!({"kind":"ticket_search","filter":{"query":"receipt"}}),
+        Some("project-a")
+    )
+    .is_ok());
+    assert!(prepare_read(
+        serde_json::json!({"kind":"ticket_get","ticket_id":"ticket-a","entry_id":"entry-a"}),
+        Some("project-a")
+    )
+    .is_ok());
+    assert!(prepare_read(
+        serde_json::json!({"kind":"ticket_backlinks","target":{"kind":"audit_run","id":"run-a"}}),
+        Some("project-a")
+    )
+    .is_ok());
+    for rejected in [
+        serde_json::json!({"kind":"ticket_search","filter":{"project_id":"other"}}),
+        serde_json::json!({"kind":"ticket_create","title":"Write attempt"}),
+        serde_json::json!({"kind":"ticket_get","ticket_id":""}),
+    ] {
+        assert!(prepare_read(rejected, Some("project-a")).is_err());
+    }
+    assert!(prepare_read(serde_json::json!({"kind":"ticket_search"}), None).is_err());
 }

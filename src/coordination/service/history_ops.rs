@@ -4,7 +4,35 @@
 // @feature code-concerns
 // @spec docs/features/work-history.md
 // @spec docs/features/code-concerns.md
-// The two histories share bound recording/query transport, not domain lifecycles.
+// @feature audit-registry
+// @spec docs/features/audit-registry.md
+// @feature evals
+// @spec docs/features/evals.md
+// @feature tickets
+// @spec docs/features/tickets.md
+use super::NexusService;
+use crate::coordination::{
+    api::{ServiceRequest, ServiceResponse},
+    workspace::ProjectBinding,
+};
+
+pub(super) fn handle_history_command(
+    service: &NexusService,
+    request: ServiceRequest,
+    project: &ProjectBinding,
+) -> ServiceResponse {
+    match request {
+        ServiceRequest::Evals(command) => service.eval_command(command, project),
+        ServiceRequest::Work(command) => service.work_command(command, project),
+        ServiceRequest::Delivery(command) => service.delivery_command(command, project),
+        ServiceRequest::Audit(command) => service.audit_command(command, project),
+        ServiceRequest::Tickets(command) => service.ticket_command(command, project),
+        ServiceRequest::Concerns(command) => service.concern_command(command, project),
+        _ => unreachable!("non-history request routed as history command"),
+    }
+}
+
+// The histories share bound recording/query transport.
 // Types, rejection variants, projections and persistence remain feature-owned.
 macro_rules! history_service_adapter {
     (

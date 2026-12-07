@@ -11,8 +11,9 @@ import { URL as NodeUrl } from "node:url";
 import { expect, it, vi } from "vitest";
 import { Elm } from "virtual:nexus-elm";
 import { renderChart } from "../src/charts";
+import { checkTicketNavigation, ticketReaders } from "./ticket-fixture";
 
-interface RequestBody { project_id?: string; username?: string; password?: string; query?: { kind: string; include_payload?: boolean; event_id?: string; range?: string; work_session_id?: string; agent?: string; scope?: string; session_id?: string; subject?: {kind: string; id: string}; filter?: { kind?: string; bucket?: string; group_by?: string; measure?: { kind: string } } } }
+interface RequestBody { project_id?: string; username?: string; password?: string; query?: { kind: string; include_payload?: boolean; event_id?: string; range?: string; work_session_id?: string; agent?: string; run_id?: string; scope?: string; target?: {kind: string; id?: string; subject?: {scope: string; id: string}}; session_id?: string; subject?: {kind: string; id: string}; filter?: { kind?: string; bucket?: string; group_by?: string; measure?: { kind: string } } } }
 const requests: { url: string; body: RequestBody; timeout: number }[] = [];
 const completions: string[] = [];
 const failedReadKinds = new Set<string>();
@@ -43,6 +44,7 @@ const fixtureReaders: Readonly<Record<string, (query: ReadQuery) => string>> = {
   code_map: query => codeMapFixture(query.filter),
   delivery_get: query => fixture(deliveryDetails[query.subject?.kind ?? ""] ?? query.kind),
   delivery_list: query => fixture(deliveryLists[query.filter?.kind ?? ""] ?? query.kind),
+  ...ticketReaders(fixture),
   work_dashboard: query => fixture(query.work_session_id ? "work-session" : query.kind),
   eval_dashboard: query => fixture(query.agent ? "eval-group" : query.kind),
 };
@@ -235,9 +237,9 @@ function assertReadOnly(): void {
 
 async function inspectNavigation(): Promise<HTMLButtonElement> {
   const links = [...document.querySelectorAll<HTMLAnchorElement>("nav[aria-label='Workspace'] a")];
-  expect(links).toHaveLength(12);
+  expect(links).toHaveLength(13);
   expect(links.every(link => link.querySelector("svg[aria-hidden='true'] path"))).toBe(true);
-  expect(links.map(link => link.textContent)).toEqual(["Coordination", "Work history", "Pull requests", "Audits", "Evaluations", "Tool intelligence", "Skills", "Application traces", "Code concerns", "Papercuts", "SOS", "Agent memory"]);
+  expect(links.map(link => link.textContent)).toEqual(["Coordination", "Work history", "Tickets", "Pull requests", "Audits", "Evaluations", "Tool intelligence", "Skills", "Application traces", "Code concerns", "Papercuts", "SOS", "Agent memory"]);
   expect(links.find(link => link.getAttribute("aria-current") === "page")?.textContent).toBe("Coordination");
   const menu = document.querySelector<HTMLButtonElement>("button[aria-controls='workspace-navigation']")!;
   expect(menu).not.toBeNull();
@@ -392,7 +394,7 @@ it("discovers PR shepherds and reads rollout evidence without exposing delivery 
   vi.unstubAllGlobals();
 });
 
-it("runs the actual Elm login, twelve destinations, pickers, inline evidence and exact eval values through read-only HTTP", async () => {
+it("runs the actual Elm login, thirteen destinations, pickers, inline evidence and exact eval values through read-only HTTP", async () => {
   window.history.replaceState(null, "", "/ui/coordination");
   await loginProgram();
   const menu = await inspectNavigation();
@@ -410,6 +412,9 @@ it("runs the actual Elm login, twelve destinations, pickers, inline evidence and
   expect(requests.at(-1)?.timeout).toBe(20000);
   vi.unstubAllGlobals();
 });
+
+it("finds old ticket entries, opens their history, and follows audit backlinks", () =>
+  checkTicketNavigation({ loginProgram, navigate, input, content, signOutOfFixture, requests }));
 
 function readCount(kind: string): number {
   return requests.filter(request => request.body.query?.kind === kind).length;

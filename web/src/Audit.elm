@@ -230,8 +230,8 @@ runRow openRun row =
         ]
 
 
-recordView : String -> String -> Document -> Html msg
-recordView back runId doc =
+recordView : String -> (String -> String -> String) -> String -> Document -> Html msg
+recordView back ticketUrl runId doc =
     let
         definition = Wire.field "definition" doc.root
         event = definition |> Wire.field "input" |> Wire.field "event"
@@ -254,12 +254,12 @@ recordView back runId doc =
             ]
         , section [ class "panel" ]
             (div [ class "panel-heading" ] [ h2 [] [ text "Run and follow-up history" ] ]
-                :: List.map eventView (Wire.list "records" doc.root))
+                :: List.map (eventView ticketUrl) (Wire.list "records" doc.root))
         ]
 
 
-eventView : D.Value -> Html msg
-eventView record =
+eventView : (String -> String -> String) -> D.Value -> Html msg
+eventView ticketUrl record =
     let
         entry = Wire.field "input" record
         event = Wire.field "event" entry
@@ -268,17 +268,17 @@ eventView record =
         data = case kind of
             "run" ->
                 let run = Wire.field "run" event in
-                [ named "Subject" (subjectText (Wire.field "subject" run))
+                [ subjectView ticketUrl (Wire.field "subject" run)
                 , facts run [ ( "executor", "Executor" ), ( "retry_of", "Retry of" ) ]
                 , named "Duration (ms)" (D.decodeValue (D.field "duration_ms" D.int) run |> Result.map String.fromInt |> Result.withDefault "")
-                , resultView (Wire.field "result" run)
+                , resultView ticketUrl (Wire.field "result" run)
                 ]
-            "correct_run" -> [ facts event [ ( "previous", "Replaces" ), ( "reason", "Correction rationale" ) ], resultView (Wire.field "result" event) ]
-            "disposition" -> [ facts event [ ( "finding_id", "Finding" ), ( "previous", "Prior disposition" ), ( "disposition", "Disposition" ), ( "reason", "Reason" ) ], evidence event ]
+            "correct_run" -> [ facts event [ ( "previous", "Replaces" ), ( "reason", "Correction rationale" ) ], resultView ticketUrl (Wire.field "result" event) ]
+            "disposition" -> [ facts event [ ( "finding_id", "Finding" ), ( "previous", "Prior disposition" ), ( "disposition", "Disposition" ), ( "reason", "Reason" ) ], evidence ticketUrl event ]
             "verification" ->
                 [ facts event [ ( "disposition_id", "Verifies disposition" ), ( "verifier", "Verifier (caller reported)" )
                   , ( "procedure", "Verification procedure" ), ( "outcome", "Verification outcome" ), ( "reason", "Reason" ) ]
-                , evidence event ]
+                , evidence ticketUrl event ]
             _ -> []
     in
     details [ class "audit-event audit-history", attribute "open" "" ]
@@ -289,8 +289,8 @@ eventView record =
         :: data)
 
 
-resultView : D.Value -> Html msg
-resultView result =
+resultView : (String -> String -> String) -> D.Value -> Html msg
+resultView ticketUrl result =
     let
         output = Wire.field "output" result
         findings = Wire.list "findings" result
@@ -299,7 +299,7 @@ resultView result =
     div []
         [ facts result [ ( "status", "Execution status" ), ( "summary", "Summary" ) ]
         , named "Result" (Wire.str "value" output)
-        , evidence result
+        , evidence ticketUrl result
         , if List.isEmpty passes then text "" else
             div [ class "audit-nested" ] (h3 [] [ text "Review passes" ] :: List.map
                 (\pass -> facts pass [ ( "perspective", "Perspective" ), ( "provider", "Provider" ), ( "model", "Model" )
@@ -307,7 +307,7 @@ resultView result =
         , if List.isEmpty findings then text "" else
             div [ class "audit-nested" ] (h3 [] [ text "Findings" ] :: List.map
                 (\finding -> div [] [ facts finding [ ( "id", "Finding" ), ( "category", "Category" ), ( "description", "Description" )
-                    , ( "recommendation", "Recommendation" ) ], evidence finding ]) findings)
+                    , ( "recommendation", "Recommendation" ) ], evidence ticketUrl finding ]) findings)
         ]
 
 
@@ -316,6 +316,7 @@ subjectText subject =
     case Wire.str "kind" subject of
         "external" -> Wire.str "source" subject ++ " · " ++ Wire.str "id" subject
         "git" -> revisionText (Wire.field "revision" subject)
+        "ticket" -> ticketText subject
         "staged_diff" ->
             let
                 digest = Wire.str "sha256" subject
@@ -326,13 +327,32 @@ subjectText subject =
         _ -> "Subject unavailable"
 
 
+subjectView : (String -> String -> String) -> D.Value -> Html msg
+subjectView ticketUrl subject =
+    if Wire.str "kind" subject == "ticket" then
+        dl [ class "audit-facts" ] [ dt [] [ text "Subject" ], dd [] [ ticketLink ticketUrl subject ] ]
+    else
+        named "Subject" (subjectText subject)
+
+
+ticketLink : (String -> String -> String) -> D.Value -> Html msg
+ticketLink ticketUrl reference =
+    a [ class "trace-link", href (ticketUrl (Wire.str "ticket_id" reference) (Wire.str "entry_id" reference)) ] [ text (ticketText reference) ]
+
+
+ticketText : D.Value -> String
+ticketText reference =
+    let entryId = Wire.str "entry_id" reference in
+    "Ticket " ++ Wire.str "ticket_id" reference ++ (if entryId == "" then "" else " · " ++ entryId)
+
+
 revisionText : D.Value -> String
 revisionText revision =
     Wire.str "repository" revision ++ " · " ++ Wire.str "commit" revision
 
 
-evidence : D.Value -> Html msg
-evidence container =
+evidence : (String -> String -> String) -> D.Value -> Html msg
+evidence ticketUrl container =
     let
         items = Wire.list "evidence" container
         item ref =
@@ -343,6 +363,7 @@ evidence container =
                     "git" -> text (revisionText (Wire.field "revision" ref))
                     "work" -> text ("Work " ++ Wire.str "scope" subject ++ " " ++ Wire.str "id" subject)
                     "delivery" -> text (caption (Wire.str "kind" subject) ++ " " ++ Wire.str "id" subject)
+                    "ticket" -> ticketLink ticketUrl ref
                     "stored_blob" -> text ("Verified Nexus blob · SHA-256 " ++ Wire.str "digest" ref)
                     "external" -> if String.startsWith "https://" uri then a [ href uri, target "_blank", attribute "rel" "noopener noreferrer" ] [ text uri ] else text uri
                     _ -> text ("Unavailable · " ++ Wire.str "reason" ref)

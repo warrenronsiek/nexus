@@ -1,3 +1,5 @@
+// @feature tickets
+// @spec docs/features/tickets.md
 // @feature agent-traces
 // @spec docs/features/agent-traces.md
 // @feature audit-registry
@@ -34,6 +36,7 @@ mod record_source;
 pub mod runtime;
 mod secret_file;
 pub mod sos;
+pub mod tickets;
 pub mod updater;
 pub mod work_history;
 

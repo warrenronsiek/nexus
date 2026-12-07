@@ -75,6 +75,13 @@ joined with the eligible population. For Git use a full object ID or a digest
 of the exact staged diff. Attach stored blobs only after the Nexus blob API
 has verified their SHA-256. Submit only content approved for the registry.
 
+For a control that audits a Nexus ticket, use a subject with `kind: "ticket"`,
+`ticket_id`, and an optional `entry_id`. For a control that audits a Git revision
+or exact staged diff, keep that exact subject and add `kind: "ticket"` evidence
+with the ticket ID, optional entry ID, and a description of its relevance. The
+[Tickets skill](../nexus-tickets/SKILL.md) explains which ticket the agent should
+carry through the work. Read the Audit run and ticket back to verify the link.
+
 Read the run with `nexus audit get RUN_ID`. To document a fix, append a
 `disposition` with that `run_id`, the `finding_id`, `disposition` set to
 `remediated`, a reason, and a pinned fix revision or ticket. A first

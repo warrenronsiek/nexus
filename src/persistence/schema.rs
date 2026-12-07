@@ -1,3 +1,5 @@
+// @feature tickets
+// @spec docs/features/tickets.md
 // @feature audit-registry
 // @spec docs/features/audit-registry.md
 // @feature delivery-coordination
@@ -630,3 +632,6 @@ include!("schema/agent_traces.rs");
 #[path = "audit/schema.rs"]
 mod audit_schema;
 pub(crate) use audit_schema::audit_records;
+
+mod tickets;
+pub(super) use tickets::*;

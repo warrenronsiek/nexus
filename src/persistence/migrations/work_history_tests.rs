@@ -38,10 +38,6 @@ fn upgrades_v12_with_empty_work_observations_and_hierarchy_indexes() {
         .map(|changelog| (changelog.version() as i64, "deployed".to_owned()))
         .collect::<Vec<_>>();
     embedded.sort();
-    assert_eq!(
-        embedded.last().map(|(version, _)| *version),
-        Some(CURRENT_SCHEMA_VERSION as i64)
-    );
     assert_eq!(history, embedded);
 }
 

@@ -30,11 +30,18 @@ Read the returned specification and entry-point files before editing. The curren
 - `code-concerns`: attributable code problems, area recurrence, attempted remedies, Git locations, and historical review evidence.
 - `evals`: Git-backed evaluation definitions, motivations, caller-owned results, grading history, artifacts, comparisons, and browser retrieval.
 - `work-history`: durable work sessions, nested activity timing, deterministic capture, caller-owned delivery evidence, and browser waterfalls.
+- `tickets`: agent assignments, versioned plans, chronological notes, and searchable links to Nexus evidence.
 
 The bundled [Nexus skill](skills/nexus/SKILL.md) maps every feature to focused
 usage and integration guidance. `nexus setup` installs it and the linked skills
 for Codex and Claude. Load the relevant guide when integrating Nexus into other
 work; use `nexus-development` for changes to Nexus itself.
+
+At the start of a new assignment, create a [Nexus ticket](skills/nexus-tickets/SKILL.md)
+and retain its ID for follow-ups and delegated work on the same request. Record a
+plan once drafted, and attach observed outcomes and related evidence as the work
+progresses. If recording is unavailable, continue the assignment and retry the
+original keyed submission.
 
 ## Factorization
 

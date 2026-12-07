@@ -6,10 +6,12 @@
 // @feature sos
 // @feature usage-analytics
 // @feature evals
+// @feature tickets
 // @spec docs/features/installation.md
 // @spec docs/features/sos.md
 // @spec docs/features/usage-analytics.md
 // @spec docs/features/evals.md
+// @spec docs/features/tickets.md
 // @entrypoint setup_machine
 // @entrypoint install_repository
 // @boundary dynamic-json
@@ -27,7 +29,7 @@ use std::process::{Command, Stdio};
 
 #[path = "installation_assets.rs"]
 mod assets;
-pub(crate) use assets::AGENT_TRACES_SKILL;
+pub(crate) use assets::{AGENT_TRACES_SKILL, TICKETS_SKILL};
 use assets::{
     PI_EXTENSION_FILES, RETIRED_PI_UI_FILES, RETIRED_SKILL_FILES, SKILL_FILES, SKILL_NAMES,
 };

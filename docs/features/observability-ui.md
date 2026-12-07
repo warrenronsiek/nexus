@@ -12,7 +12,7 @@ the existing composite indexes remain available for ordered event pages.
 ## What this feature does
 
 Nexus serves an authenticated browser application for Coordination, Work history,
-Pull requests, Audits, Evaluations, Tool intelligence, Skills, Application traces, Code concerns,
+Tickets, Pull requests, Audits, Evaluations, Tool intelligence, Skills, Application traces, Code concerns,
 Papercuts, SOS, and Agent memory. Selecting a session, metric, area, or record
 reveals its evidence. The
 application replaces the native and Pi terminal dashboards. Pi retains its
@@ -194,6 +194,16 @@ Colors, labels, and the legend distinguish subagents, tests, scripts, reviews,
 tools/commands, and prompts. See [Execution flow](#execution-flow) for ribbon
 and return evidence. Inclusive durations can overlap.
 
+**Tickets** searches a project's retained assignments by text and by repository
+and feature key. Select a result to read the request, current plan, and
+chronological entries. A matching entry in the results opens that exact entry,
+including an earlier plan or an addendum. Select a feature tag to find other
+tickets in that area. The URL retains search filters, ticket, and entry.
+Evidence opens its viewer destination where available, or displays the retained
+record ID. Supported evidence views, including Audit runs and registered pull
+requests, show a **Linked tickets** section when tickets cite the record. Ticket
+creation and updates use CLI or MCP. See [Tickets](tickets.md).
+
 **Evals** names each group by its recorded agent or system, then suite/target
 identity, repository and model composition. Picking an agent draws one chart per
 metric definition with individual results as dots over time, the definition's
@@ -262,7 +272,8 @@ The screens above use these closed reads beyond each feature's existing list and
 dashboard reads: `coordination_session_index` and `coordination_session_timeline`
 (Coordination picker and conversation), `analytics_commands` (per-command
 histograms), `skill_get` (latest reported skill text), `papercut_get` (every report
-of a papercut), `sos_get`, `concern_get` and `memory_expand` (inline evidence).
+of a papercut), `sos_get`, `concern_get`, `memory_expand` (inline evidence), and
+`ticket_search`, `ticket_get`, and `ticket_backlinks` (ticket evidence).
 Each is project-scoped like its feature and validated by its owning domain.
 
 `src/runtime/server/browser/` owns credentials, sessions, origin enforcement,

@@ -66,6 +66,12 @@ flowchart TD
 
 ## Implementation details
 
+Tickets store assignment receipts, ordered timeline entries, feature tags, and
+project-bound relation edges using typed Diesel reads and writes. Migration V32
+installs the schema for both backends. Portable snapshot format 11 carries the
+ticket tables and rebuilds ticket-only project catalog entries on import.
+Earlier supported formats remain readable. See [tickets](tickets.md).
+
 `liveness.rs` owns shared typed predicates for recent sessions and live unresolved
 conflicts. Counts, active lists, and dashboard records apply those predicates
 before database windows, without mutating historical statuses or resolutions.

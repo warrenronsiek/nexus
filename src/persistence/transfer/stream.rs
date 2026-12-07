@@ -1,3 +1,5 @@
+// @feature tickets
+// @spec docs/features/tickets.md
 // @feature agent-traces
 // @spec docs/features/agent-traces.md
 // @feature audit-registry
@@ -24,9 +26,10 @@ use super::super::schema::{
     events, memory_activations, memory_compaction_attempts, memory_compaction_queue,
     memory_entries, memory_frontier_snapshots, memory_spaces, memory_summaries,
     papercut_duplicate_reviews, papercut_review_attempts, papercut_upvotes, papercuts, sessions,
-    sos_issue_lifecycle, sos_issues, sos_reports, sos_triage_attempts, trace_batches, trace_events,
-    work_observations,
+    sos_issue_lifecycle, sos_issues, sos_reports, sos_triage_attempts, ticket_entries,
+    ticket_features, ticket_links, ticket_records, trace_batches, trace_events, work_observations,
 };
+use super::super::tickets::{EntryRow, FeatureRow, LinkRow, TicketRow};
 use super::super::Store;
 use super::rows::*;
 use anyhow::{bail, Context, Result};
@@ -82,7 +85,7 @@ fn sync_event_identity(connection: &mut DbConnection, imported_max: i64) -> Resu
     Ok(())
 }
 
-const FORMAT_VERSION: i32 = 10;
+const FORMAT_VERSION: i32 = 11;
 const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 const MAX_RECORD_BYTES: usize = 8 * 1024 * 1024;
 
@@ -211,6 +214,10 @@ batches! {
     37: AuditRecords(AuditTransfer) => audit_records,(audit_records::project_id.asc(),audit_records::ordinal.asc());
     38: TraceBatches(TraceBatchRow) => trace_batches, trace_batches::id.asc();
     39: TraceEvents(TraceEventRow) => trace_events, trace_events::id.asc();
+    40: TicketRecords(TicketRow) => ticket_records, (ticket_records::project_id.asc(), ticket_records::id.asc());
+    41: TicketEntries(EntryRow) => ticket_entries, (ticket_entries::project_id.asc(), ticket_entries::ticket_id.asc(), ticket_entries::ordinal.asc());
+    42: TicketFeatures(FeatureRow) => ticket_features, (ticket_features::project_id.asc(), ticket_features::ticket_id.asc(), ticket_features::repository.asc(), ticket_features::key.asc());
+    43: TicketLinks(LinkRow) => ticket_links, (ticket_links::project_id.asc(), ticket_links::id.asc());
 }
 
 #[derive(Serialize, Deserialize)]
@@ -569,6 +576,7 @@ fn format_tables(version: i32) -> Result<usize> {
         7 => 35,
         8 => 37,
         9 => 38,
+        10 => 40,
         FORMAT_VERSION => TABLE_COUNT,
         _ => bail!("unsupported portable stream version"),
     })

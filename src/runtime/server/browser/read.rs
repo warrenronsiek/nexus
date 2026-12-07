@@ -19,9 +19,13 @@ use serde::Deserialize;
 
 mod evals;
 mod history_range;
+mod issues;
+mod tickets;
 mod traces;
 use evals::EvalRead;
 use history_range::HistoryRange;
+use issues::IssueRead;
+use tickets::TicketRead;
 use traces::TraceRead;
 
 #[derive(Deserialize)]
@@ -44,6 +48,7 @@ enum BrowserRead {
     Concerns(ConcernRead),
     Delivery(DeliveryRead),
     Audit(AuditRead),
+    Tickets(TicketRead),
     Traces(TraceRead),
 }
 #[derive(Deserialize)]
@@ -194,14 +199,6 @@ enum MemoryRead {
 }
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-enum IssueRead {
-    Papercuts { after: Option<PapercutListCursor> },
-    PapercutGet { papercut_id: String },
-    SosList {},
-    SosGet { issue_id: String },
-}
-#[derive(Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 enum WorkRead {
     #[serde(rename = "work_dashboard")]
     Dashboard {
@@ -295,6 +292,9 @@ impl ReadEnvelope {
         let request = self
             .query
             .into_request(project.clone(), allow_trace_content);
+        if let ServiceRequest::Tickets(command) = &request {
+            command.command.validate()?;
+        }
         let (method, params) = request.wire_parts()?;
         Ok((ServiceRequest::decode(method, params)?, project))
     }
@@ -329,6 +329,7 @@ impl BrowserRead {
             Self::Concerns(read) => ServiceRequest::Concerns(bound(read.into_action(project))),
             Self::Delivery(read) => ServiceRequest::Delivery(bound(read.into_action(project))),
             Self::Audit(read) => ServiceRequest::Audit(bound(read.into_action(project))),
+            Self::Tickets(read) => ServiceRequest::Tickets(bound(read.into_action())),
             Self::Traces(read) => {
                 ServiceRequest::Traces(read.into_query(allow_trace_content).into())
             }
@@ -476,27 +477,6 @@ impl MemoryRead {
             }
         };
         ServiceRequest::MemoryInspect(query)
-    }
-}
-impl IssueRead {
-    fn into_request(self, project_id: Option<String>) -> ServiceRequest {
-        match self {
-            Self::Papercuts { after } => ServiceRequest::Papercuts(PapercutCommand::List {
-                context: context(),
-                project_id,
-                after,
-            }),
-            Self::PapercutGet { papercut_id } => ServiceRequest::Papercuts(PapercutCommand::Get {
-                context: context(),
-                project_id,
-                papercut_id,
-            }),
-            Self::SosList {} => ServiceRequest::Sos(SosCommand::List { context: context() }),
-            Self::SosGet { issue_id } => ServiceRequest::Sos(SosCommand::Get {
-                context: context(),
-                issue_id,
-            }),
-        }
     }
 }
 impl WorkRead {

@@ -50,8 +50,9 @@ still route a message for another agent through the user, or leave a handoff in
 its context unanswered. Installing into a repository is not finished until the
 repository's agent instructions say when Nexus is required. In particular, they
 must make Nexus the default channel between agent sessions and require prompt
-acknowledgement of requests that arrive. Edit the instruction files that
-repository's agents actually read, fitted to its existing structure and voice,
+acknowledgement of requests that arrive. Tell agents to create a ticket for each
+new assignment and carry its ID through follow-up work. Edit the instruction
+files that repository's agents actually read, fitted to its structure and voice,
 following [agent instructions](references/agent-instructions.md). Show the user
 the diff; it is a tracked change and follows the repository's normal review path.
 

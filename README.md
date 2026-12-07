@@ -6,6 +6,25 @@ Installed users can run `nexus update --check` and `nexus update` to stay curren
 
 The invariant is structural: every lifecycle-hook response permits the original tool call. Nexus emits no deny, block, approval, or input-rewrite decision.
 
+## Tickets
+
+Record one ticket when you take on a distinct assignment. Carry its ID through
+follow-ups and delegation. Attach a plan when you have one, use the flat
+timeline for changes in scope and resolutions, and link evidence as it arrives.
+Search across the project's history, including earlier plans and comments.
+
+```sh
+nexus tickets create --key assignment-42 --title "Preserve report links" \
+  --summary "Keep the source SOS report visible from related work."
+nexus tickets set-plan TICKET_ID --key plan-1 --body-file plan.md
+nexus tickets search "source SOS report"
+nexus tickets get TICKET_ID
+```
+
+Agents can use the `nexus_tickets` MCP tool and the
+[`nexus-tickets` skill](skills/nexus-tickets/SKILL.md). The authenticated viewer
+offers read-only search and ticket timelines. See the [ticket specification](docs/features/tickets.md).
+
 ## Agent memory
 
 Nexus keeps deliberately authored memories in its configured store and supplies bounded, clearly delimited historical context once per agent session. Agents only decide which durable notes to add; Nexus builds disposable hierarchical summaries in the background with the configured Codex or Claude analyst provider. Raw notes remain immutable and searchable, while summaries can be expanded or invalidated without changing their source notes.

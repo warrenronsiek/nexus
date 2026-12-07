@@ -1,5 +1,7 @@
 // @feature audit-registry
 // @spec docs/features/audit-registry.md
+// @feature tickets
+// @spec docs/features/tickets.md
 use super::*;
 use anyhow::{ensure, Result};
 use std::collections::HashSet;
@@ -214,6 +216,10 @@ impl AuditSubject {
                 text(id, 2048)
             }
             Self::Git { revision } => validate_git(revision),
+            Self::Ticket {
+                ticket_id,
+                entry_id,
+            } => validate_ticket(ticket_id, entry_id.as_deref()),
             Self::StagedDiff {
                 repository,
                 base,
@@ -342,6 +348,14 @@ impl AuditEvidence {
                 text(&subject.id, 512)?;
                 text(description, 2048)
             }
+            Self::Ticket {
+                ticket_id,
+                entry_id,
+                description,
+            } => {
+                validate_ticket(ticket_id, entry_id.as_deref())?;
+                text(description, 2048)
+            }
             Self::StoredBlob {
                 digest,
                 description,
@@ -359,4 +373,10 @@ impl AuditEvidence {
             Self::Unavailable { reason } => text(reason, 2048),
         }
     }
+}
+
+fn validate_ticket(ticket_id: &str, entry_id: Option<&str>) -> Result<()> {
+    identity(ticket_id)?;
+    entry_id.map(identity).transpose()?;
+    Ok(())
 }

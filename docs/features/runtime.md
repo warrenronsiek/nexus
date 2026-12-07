@@ -199,6 +199,14 @@ unchanged. Event reads return content only when explicitly requested with
 `--include-payload` or `include_payload`. Use `nexus traces schema` to print the
 producer batch and read-query JSON Schemas offline. See [agent traces](agent-traces.md).
 
+Tickets use a closed `TicketAction` through `nexus tickets` and the
+`nexus_tickets` MCP tool. The bound caller envelope supplies project and actor
+provenance. Assignment summaries and timeline entries arrive through explicit
+calls, so existing lifecycle capture keeps its own privacy policy and
+fail-open behavior. The authenticated browser accepts only ticket reads.
+The bundled agent instructions are discoverable at `nexus://skills/nexus-tickets`.
+See [tickets](tickets.md).
+
 Work history uses one closed `WorkAction` contract through `nexus work` and the
 `nexus_work` MCP tool. Explicit history actions share a typed bound caller envelope
 with eval commands. Runtime supplies project and submitter provenance, while

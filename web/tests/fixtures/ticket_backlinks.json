@@ -1,0 +1,1 @@
+{"ok":true,"kind":"backlinks","items":[{"ticket_id":"ticket-router","entry_id":"entry-match","target":{"kind":"audit_run","id":"run-1"},"actor":{"agent":"review-agent"},"created_at":"2026-01-03T10:02:00Z"}],"next_cursor":null}
