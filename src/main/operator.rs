@@ -4,9 +4,11 @@
 // @spec docs/features/runtime.md
 // @feature agent-traces
 // @spec docs/features/agent-traces.md
+// @feature tickets
+// @spec docs/features/tickets.md
 use super::{
     audit_cli, run_admin_command, run_memory_command, run_papercuts_command, run_query_command,
-    sos_cli, traces_cli, Command,
+    sos_cli, tickets_cli, traces_cli, Command,
 };
 use anyhow::Result;
 use nexus::LoadedConfig;
@@ -29,6 +31,7 @@ pub(super) async fn run(
         | Command::Claims { .. }
         | Command::Conflicts { .. }) => run_query_command(query, loaded).await,
         Command::Audit(command) => audit_cli::run(command, root, loaded, config).await,
+        Command::Tickets(command) => tickets_cli::run(command, root, loaded, config).await,
         Command::ReviewCommit(args) => args.run(root, loaded, config).await,
         command => run_admin_command(command, root, loaded, config).await,
     }

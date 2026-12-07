@@ -20,6 +20,8 @@
 // @spec docs/features/sos.md
 // @feature agent-traces
 // @spec docs/features/agent-traces.md
+// @feature tickets
+// @spec docs/features/tickets.md
 // @boundary dynamic-json
 mod analytics;
 mod audit;
@@ -31,6 +33,7 @@ mod memory;
 mod papercuts;
 mod responses;
 mod sos;
+mod tickets;
 mod work;
 
 pub use audit::*;
@@ -42,6 +45,7 @@ pub use memory::*;
 pub use papercuts::*;
 pub use responses::*;
 pub use sos::*;
+pub use tickets::*;
 pub use work::*;
 
 use super::domain::{
@@ -132,6 +136,7 @@ pub enum ServiceRequest {
     Work(WorkCommand),
     Delivery(DeliveryCommand),
     Audit(AuditCommand),
+    Tickets(TicketCommand),
     Analytics(crate::analytics::types::AnalyticsCommand),
     Config,
 }
@@ -322,7 +327,7 @@ fn decode_trace_read(params: Value) -> Result<ServiceRequest> {
 
 fn decode_command(method: &str, params: Value) -> Result<ServiceRequest> {
     match method {
-        "evals" | "work" | "concerns" | "delivery" | "audit" => {
+        "evals" | "work" | "concerns" | "delivery" | "audit" | "tickets" => {
             decode_history_command(method, params)
         }
         "analytics" => analytics::decode_analytics(params),
@@ -378,6 +383,7 @@ fn decode_history_command(method: &str, params: Value) -> Result<ServiceRequest>
         "work" => decode_context_command(params).map(ServiceRequest::Work),
         "delivery" => decode_context_command(params).map(ServiceRequest::Delivery),
         "audit" => decode_context_command(params).map(ServiceRequest::Audit),
+        "tickets" => decode_context_command(params).map(ServiceRequest::Tickets),
         "concerns" => decode_context_command(params).map(ServiceRequest::Concerns),
         _ => unreachable!("history family selected before decoding"),
     }
@@ -437,6 +443,7 @@ fn request_family(request: &ServiceRequest) -> RequestFamily {
         | ServiceRequest::Work(_)
         | ServiceRequest::Delivery(_)
         | ServiceRequest::Audit(_)
+        | ServiceRequest::Tickets(_)
         | ServiceRequest::Concerns(_)
         | ServiceRequest::Analytics(_) => RequestFamily::Command,
         ServiceRequest::Projects
@@ -488,12 +495,19 @@ fn command_wire_parts(request: &ServiceRequest) -> Result<(&'static str, Value)>
         ServiceRequest::MemoryConsolidate => Ok(empty("memory_consolidate")),
         ServiceRequest::Papercuts(command) => encode("papercuts", command),
         ServiceRequest::Sos(command) => encode("sos", command),
+        ServiceRequest::Analytics(command) => encode("analytics", command),
+        request => history_wire_parts(request),
+    }
+}
+
+fn history_wire_parts(request: &ServiceRequest) -> Result<(&'static str, Value)> {
+    match request {
         ServiceRequest::Evals(command) => encode("evals", command),
         ServiceRequest::Work(command) => encode("work", command),
         ServiceRequest::Delivery(command) => encode("delivery", command),
         ServiceRequest::Audit(command) => encode("audit", command),
+        ServiceRequest::Tickets(command) => encode("tickets", command),
         ServiceRequest::Concerns(command) => encode("concerns", command),
-        ServiceRequest::Analytics(command) => encode("analytics", command),
         _ => unreachable!("request family was selected before encoding"),
     }
 }
@@ -548,6 +562,7 @@ const COMMAND_METHODS: &[&str] = &[
     "work",
     "delivery",
     "audit",
+    "tickets",
     "concerns",
 ];
 const REPORT_METHODS: &[&str] = &[

@@ -61,6 +61,13 @@ agents already read, in the repository's own structure and voice.
    paths the agent is about to change, the agent coordinates with that session
    through a remediation request before editing the same lines.
 6. **Before finishing shared work**, the agent checks its inbox.
+7. **A new task is assigned.** The agent records its title and requested result
+   in a ticket at intake (`nexus_tickets` action `create`, or `nexus tickets
+   create`). It carries the same ticket ID into follow-up turns and delegated
+   work on that task, adds a plan once drafted, and links related evidence and
+   observed outcomes. See the [ticket skill](../../nexus-tickets/SKILL.md).
+   If recording is unavailable, the agent continues and retries with the
+   original key.
 
 The [PR management skill](../../nexus-pr-management/SKILL.md) documents the
 exact command and observation shapes; the instructions name the conditions and
@@ -83,6 +90,11 @@ repository's instructions use a different structure.
 Nexus is the channel between agent sessions. Send any message meant for another
 agent through it; do not ask the user to relay it.
 
+- **A new assignment arrives:** record it in Nexus Tickets. Keep the ticket ID
+  for follow-ups and delegation on the same work. Add plans, notes, and links
+  to reviews, PRs, and their observed outcomes. Continue if recording is
+  unavailable and retry the original keyed write. Command shapes: the
+  nexus-tickets skill.
 - **Another agent's work is implicated:** send that session a remediation request
   (`nexus_delivery` action `remediate`) with the evidence and what you need. Find
   the owner with action `origin`. Then tell the user what you sent. Command

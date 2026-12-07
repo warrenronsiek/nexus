@@ -1,3 +1,5 @@
+// @feature tickets
+// @spec docs/features/tickets.md
 // @feature delivery-coordination
 // @spec docs/features/delivery-coordination.md
 // @feature persistence
@@ -15,8 +17,8 @@ use crate::persistence::models::parse_time;
 use crate::persistence::schema::{
     analytics_calls, analytics_exposures, analytics_resources, audit_records, capability_uses,
     code_map_snapshots, concern_observations, delivery_observations, eval_records, events,
-    memory_spaces, papercuts, projects, sessions, sos_issues, sos_reports, trace_batches,
-    work_observations,
+    memory_spaces, papercuts, projects, sessions, sos_issues, sos_reports, ticket_entries,
+    ticket_links, ticket_records, trace_batches, work_observations,
 };
 use anyhow::Result;
 use chrono::{DateTime, Utc};
@@ -207,6 +209,24 @@ fn coordination_activity(connection: &mut DbConnection) -> QueryResult<Vec<Activ
 /// Caller-owned records that exist without any host session.
 fn record_activity(connection: &mut DbConnection) -> QueryResult<Vec<ActivityRows>> {
     [
+        activity!(
+            connection,
+            ticket_records,
+            ticket_records::created_at,
+            ticket_records::created_at
+        ),
+        activity!(
+            connection,
+            ticket_entries,
+            ticket_entries::created_at,
+            ticket_entries::created_at
+        ),
+        activity!(
+            connection,
+            ticket_links,
+            ticket_links::created_at,
+            ticket_links::created_at
+        ),
         activity!(
             connection,
             audit_records,

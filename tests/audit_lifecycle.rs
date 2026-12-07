@@ -1,5 +1,7 @@
 // @feature audit-registry
 // @spec docs/features/audit-registry.md
+// @feature tickets
+// @spec docs/features/tickets.md
 // @boundary test-fixtures: exercise the same JSON contract used by CLI and MCP.
 use nexus::audit::AuditAction;
 use nexus::persistence::Store;
@@ -36,6 +38,18 @@ fn read(store: &mut Store, input: Value) -> Value {
     let action: AuditAction = serde_json::from_value(input).unwrap();
     let response = store.audit_command(PROJECT, &actor(), &action).unwrap();
     serde_json::to_value(response).unwrap()
+}
+
+#[test]
+fn ticket_audit_wire_contract_preserves_subject_and_context() {
+    let ticket = json!({"kind":"ticket","ticket_id":"ticket-123","entry_id":"plan-1"});
+    let subject: nexus::audit::AuditSubject = serde_json::from_value(ticket.clone()).unwrap();
+    assert_eq!(serde_json::to_value(subject).unwrap(), ticket);
+    let evidence = json!({
+        "kind":"ticket", "ticket_id":"ticket-123", "description":"Request behind the diff"
+    });
+    let decoded: nexus::audit::AuditEvidence = serde_json::from_value(evidence.clone()).unwrap();
+    assert_eq!(serde_json::to_value(decoded).unwrap(), evidence);
 }
 
 fn define(store: &mut Store) {
@@ -175,6 +189,84 @@ fn check_retirement(store: &mut Store) {
     );
     assert_eq!(prior["retired"], true);
 }
+
+fn ticket_action(store: &mut Store, value: Value) -> Value {
+    let action = serde_json::from_value(value).unwrap();
+    serde_json::to_value(store.ticket_command(PROJECT, &actor(), &action).unwrap()).unwrap()
+}
+
+fn ticket_plan(store: &mut Store) -> (String, String) {
+    let created = ticket_action(
+        store,
+        json!({
+            "action":"create","key":"audit-assignment","title":"Audit this assignment","summary":"Check the plan wording."
+        }),
+    );
+    let ticket_id = created["ticket"]["id"].as_str().unwrap();
+    let planned = ticket_action(
+        store,
+        json!({
+            "action":"set_plan","ticket_id":ticket_id,"key":"plan-1","body":"Review the exact requirements."
+        }),
+    );
+    let entry_id = planned["entry"]["id"].as_str().unwrap();
+    (ticket_id.into(), entry_id.into())
+}
+
+fn check_ticket_subject_and_atomic_backlinks(store: &mut Store, ticket_id: &str, entry_id: &str) {
+    let subject = json!({"kind":"ticket","ticket_id":ticket_id,"entry_id":entry_id});
+    let run = json!({
+        "kind":"run","control":{"key":"review","version":1},"run":{
+            "subject":subject,"executor":"review model",
+            "result":{"status":"completed","output":{"kind":"code","value":"pass"}}
+        }
+    });
+    let mut invalid = run.clone();
+    invalid["run"]["subject"]["entry_id"] = json!("missing-entry");
+    let error = store
+        .audit_command(PROJECT, &actor(), &append_action("ticket-review", invalid))
+        .unwrap_err();
+    assert!(error
+        .downcast_ref::<nexus::audit::AuditRejection>()
+        .is_some());
+    let first = append(store, "ticket-review", run.clone());
+    assert_eq!(first, append(store, "ticket-review", run));
+    let backlinks = ticket_action(
+        store,
+        json!({
+            "action":"backlinks","target":{"kind":"audit_run","id":"ticket-review"}
+        }),
+    );
+    let links = backlinks["items"].as_array().unwrap();
+    assert_eq!(links.len(), 1);
+    assert_eq!(links[0]["ticket_id"], ticket_id);
+    assert_eq!(links[0]["entry_id"], entry_id);
+}
+
+fn check_ticket_as_audit_context(store: &mut Store, ticket_id: &str) {
+    let git = json!({"kind":"git","revision":{"repository":"org/nexus","object_format":"sha1","commit":"a".repeat(40)}});
+    let related = append(
+        store,
+        "ticket-context-review",
+        json!({
+            "kind":"run","control":{"key":"review","version":1},"run":{
+                "subject":git,"executor":"review model","result":{
+                    "status":"completed","output":{"kind":"code","value":"pass"},
+                    "evidence":[{"kind":"ticket","ticket_id":ticket_id,"description":"Change request"}]
+                }
+            }
+        }),
+    );
+    assert_eq!(related["record"]["input"]["event"]["run"]["subject"], git);
+    let backlinks = ticket_action(
+        store,
+        json!({
+            "action":"backlinks","target":{"kind":"audit_run","id":"ticket-context-review"}
+        }),
+    );
+    assert_eq!(backlinks["items"][0]["ticket_id"], ticket_id);
+}
+
 fn exercise(store: &mut Store) {
     define(store);
     record_run(store);
@@ -182,6 +274,9 @@ fn exercise(store: &mut Store) {
     check_filters_and_fence(store);
     check_version_and_correction(store);
     check_retirement(store);
+    let (ticket_id, entry_id) = ticket_plan(store);
+    check_ticket_subject_and_atomic_backlinks(store, &ticket_id, &entry_id);
+    check_ticket_as_audit_context(store, &ticket_id);
 }
 
 fn compete(open: impl Fn() -> Store + Sync) {

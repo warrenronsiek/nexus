@@ -20,6 +20,8 @@
 // @spec docs/features/work-history.md
 // @feature agent-traces
 // @spec docs/features/agent-traces.md
+// @feature tickets
+// @spec docs/features/tickets.md
 // @boundary dynamic-json-schema
 use serde_json::{json, Value};
 
@@ -30,6 +32,11 @@ pub(super) fn tool_definitions() -> Value {
     definitions.push(super::evals_schema::definition());
     definitions.push(super::work_schema::definition());
     definitions.push(super::delivery_schema::definition());
+    definitions.push(json!({
+        "name": "nexus_tickets",
+        "description": "Record one ticket for a new assignment with a reusable key. Reuse its ID on follow-ups. Add plan revisions and flat comments, link evidence, or search project ticket history by text, feature, or target. Record an optional resolution comment when there is an outcome.",
+        "inputSchema": schemars::schema_for!(crate::tickets::TicketAction)
+    }));
     definitions.push(json!({
         "name": "nexus_audit",
         "description": "Explicitly define or retire a versioned control, append runs, findings and follow-up, and read the project audit journal. Reports contain recorded executions. Preserve the original append ID to retry safely.",

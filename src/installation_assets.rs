@@ -9,6 +9,7 @@
 // @feature evals
 // @feature work-history
 // @feature delivery-coordination
+// @feature tickets
 // @spec docs/features/installation.md
 // @spec docs/features/code-concerns.md
 // @spec docs/features/sos.md
@@ -16,11 +17,13 @@
 // @spec docs/features/evals.md
 // @spec docs/features/work-history.md
 // @spec docs/features/delivery-coordination.md
+// @spec docs/features/tickets.md
 // Bundled source assets form one installation manifest shared by both hosts.
 
 pub(crate) const AGENT_TRACES_SKILL: &str = include_str!("../skills/nexus-agent-traces/SKILL.md");
+pub(crate) const TICKETS_SKILL: &str = include_str!("../skills/nexus-tickets/SKILL.md");
 
-pub(super) const SKILL_NAMES: [&str; 23] = [
+pub(super) const SKILL_NAMES: [&str; 24] = [
     "code-architect",
     "code-complexity-analysis",
     "code-deletion",
@@ -42,10 +45,11 @@ pub(super) const SKILL_NAMES: [&str; 23] = [
     "nexus-hillclimb",
     "nexus-eval-history",
     "nexus-work-history",
+    "nexus-tickets",
     "nexus-pr-management",
     "nexus-audit",
 ];
-pub(super) const SKILL_FILES: [(&str, &str); 52] = [
+pub(super) const SKILL_FILES: [(&str, &str); 53] = [
     (
         "code-architect/SKILL.md",
         include_str!("../skills/code-architect/SKILL.md"),
@@ -212,6 +216,7 @@ pub(super) const SKILL_FILES: [(&str, &str); 52] = [
         "nexus-work-history/SKILL.md",
         include_str!("../skills/nexus-work-history/SKILL.md"),
     ),
+    ("nexus-tickets/SKILL.md", TICKETS_SKILL),
     (
         "nexus-audit/SKILL.md",
         include_str!("../skills/nexus-audit/SKILL.md"),

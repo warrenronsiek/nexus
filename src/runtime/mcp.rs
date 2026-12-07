@@ -20,6 +20,8 @@
 // @spec docs/features/work-history.md
 // @feature agent-traces
 // @spec docs/features/agent-traces.md
+// @feature tickets
+// @spec docs/features/tickets.md
 // @entrypoint serve_stdio
 // @boundary dynamic-json
 use super::bounded_io;
@@ -261,6 +263,7 @@ pub(crate) async fn respond(
 }
 
 const TRACE_SETUP_URI: &str = "nexus://skills/nexus-agent-traces";
+const TICKETS_SKILL_URI: &str = "nexus://skills/nexus-tickets";
 
 fn resource_definitions() -> Value {
     json!([
@@ -271,7 +274,8 @@ fn resource_definitions() -> Value {
         {"uri":"nexus://events","name":"Recent Nexus events","mimeType":"application/json"},
         {"uri":"nexus://papercuts","name":"Complete current-project papercut registry","mimeType":"application/json"},
         {"uri":"nexus://sos","name":"Complete current-project SOS registry","mimeType":"application/json"},
-        {"uri":TRACE_SETUP_URI,"name":"Nexus application trace setup","description":"Configure a trace producer and verify uploads and reads.","mimeType":"text/markdown"}
+        {"uri":TRACE_SETUP_URI,"name":"Nexus application trace setup","description":"Configure a trace producer and verify uploads and reads.","mimeType":"text/markdown"},
+        {"uri":TICKETS_SKILL_URI,"name":"Nexus ticket workflow","description":"Record assignments, carry ticket IDs, and attach plans and evidence.","mimeType":"text/markdown"}
     ])
 }
 
@@ -410,7 +414,10 @@ fn bind_tool_context(
             "query": arguments
         }));
     }
-    if matches!(method, "evals" | "work" | "concerns" | "delivery" | "audit") {
+    if matches!(
+        method,
+        "evals" | "work" | "concerns" | "delivery" | "audit" | "tickets"
+    ) {
         arguments = json!({
             "context": {
                 "session_id":invocation_context.session_id,
@@ -515,9 +522,14 @@ async fn resource_read(
     params: Value,
 ) -> Value {
     let uri = params.get("uri").and_then(Value::as_str).unwrap_or("");
-    if uri == TRACE_SETUP_URI {
+    let skill = match uri {
+        TRACE_SETUP_URI => Some(crate::installation::AGENT_TRACES_SKILL),
+        TICKETS_SKILL_URI => Some(crate::installation::TICKETS_SKILL),
+        _ => None,
+    };
+    if let Some(skill) = skill {
         return json!({"jsonrpc":"2.0","id":id,"result":{"contents":[{
-            "uri":uri,"mimeType":"text/markdown","text":crate::installation::AGENT_TRACES_SKILL
+            "uri":uri,"mimeType":"text/markdown","text":skill
         }]}});
     }
     let Some((method, arguments)) = resource_request(uri, invocation_context) else {

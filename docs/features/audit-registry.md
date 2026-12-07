@@ -26,6 +26,13 @@ control and finding IDs and publishes a new result against the previous
 record. Control revisions, corrections and dispositions use expected
 predecessor IDs. Verification links to the exact disposition that was checked.
 
+For a review of an assignment, use a typed ticket subject. Supply the exact
+entry ID when the review concerns a particular plan or addendum. To retain the
+assignment context of a Git or staged-diff review, use ticket evidence with the
+existing exact subject. A ticket or entry and its Audit run can be reached from
+either side through the project-scoped ticket links. The journal append and its
+ticket links commit together. See [tickets](tickets.md).
+
 Application writes use typed Diesel queries and serialize the append and its
 predecessor check in one transaction on SQLite and PostgreSQL. Migration V28
 and portable stream version nine retain audit records and receipt order.

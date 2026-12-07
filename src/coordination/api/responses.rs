@@ -20,6 +20,8 @@
 // @spec docs/features/sos.md
 // @feature agent-traces
 // @spec docs/features/agent-traces.md
+// @feature tickets
+// @spec docs/features/tickets.md
 // @boundary serialized-service-response
 use super::memory::{
     MemoryConsolidationReport, MemoryContextResponse, MemoryEntriesResponse,
@@ -77,6 +79,8 @@ pub enum ServiceResponse {
     DeliveryError(super::DeliveryErrorEnvelope),
     Audit(Box<super::AuditEnvelope>),
     AuditError(super::AuditErrorEnvelope),
+    Tickets(Box<super::TicketEnvelope>),
+    TicketError(super::TicketErrorEnvelope),
     Concerns(Box<super::ConcernEnvelope>),
     ConcernError(super::ConcernErrorEnvelope),
     Analytics(crate::analytics::types::AnalyticsResponse),

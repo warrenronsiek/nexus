@@ -1,5 +1,7 @@
 // @feature audit-registry
 // @spec docs/features/audit-registry.md
+// @feature tickets
+// @spec docs/features/tickets.md
 // @entrypoint AuditAction
 mod validation;
 pub(crate) use validation::identity;
@@ -178,6 +180,11 @@ pub enum AuditSubject {
     Git {
         revision: GitRevision,
     },
+    Ticket {
+        ticket_id: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        entry_id: Option<String>,
+    },
     StagedDiff {
         repository: String,
         base: Option<GitRevision>,
@@ -266,6 +273,12 @@ pub enum AuditEvidence {
         subject: DeliverySubject,
         description: String,
     },
+    Ticket {
+        ticket_id: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        entry_id: Option<String>,
+        description: String,
+    },
     StoredBlob {
         digest: String,
         description: String,
@@ -280,6 +293,36 @@ pub enum AuditEvidence {
 }
 
 impl AuditEvent {
+    pub(crate) fn ticket_references(&self) -> impl Iterator<Item = (&str, Option<&str>)> {
+        let subject = match self {
+            Self::Run {
+                run:
+                    AuditRun {
+                        subject:
+                            AuditSubject::Ticket {
+                                ticket_id,
+                                entry_id,
+                            },
+                        ..
+                    },
+                ..
+            } => Some((ticket_id.as_str(), entry_id.as_deref())),
+            _ => None,
+        };
+        subject.into_iter().chain(
+            self.evidence_lists()
+                .flatten()
+                .filter_map(|item| match item {
+                    AuditEvidence::Ticket {
+                        ticket_id,
+                        entry_id,
+                        ..
+                    } => Some((ticket_id.as_str(), entry_id.as_deref())),
+                    _ => None,
+                }),
+        )
+    }
+
     pub fn evidence_lists(&self) -> impl Iterator<Item = &[AuditEvidence]> {
         let result = match self {
             Self::Run { run, .. } => Some(&run.result),

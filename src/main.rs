@@ -22,6 +22,8 @@
 // @spec docs/features/sos.md
 // @feature agent-traces
 // @spec docs/features/agent-traces.md
+// @feature tickets
+// @spec docs/features/tickets.md
 // @entrypoint main
 // @boundary cli-and-json
 #[path = "main/audit/mod.rs"]
@@ -40,6 +42,8 @@ mod history_transfer;
 mod operator_cli;
 #[path = "main/sos.rs"]
 mod sos_cli;
+#[path = "main/tickets.rs"]
+mod tickets_cli;
 #[path = "main/traces.rs"]
 mod traces_cli;
 #[path = "main/update.rs"]
@@ -200,6 +204,9 @@ enum Command {
     /// Record and export append-only evidence for agent-operated controls.
     #[command(subcommand)]
     Audit(audit_cli::AuditCliCommand),
+    /// Record assignments and find related work.
+    #[command(subcommand)]
+    Tickets(tickets_cli::TicketCliCommand),
     /// Record and navigate work sessions and their nested activity history.
     Work {
         #[command(subcommand)]
@@ -358,6 +365,7 @@ async fn main() -> Result<()> {
             Ok(())
         }
         Command::Traces(traces_cli::TraceCliCommand::Schema) => traces_cli::print_schema(),
+        Command::Tickets(tickets_cli::TicketCliCommand::Schema) => tickets_cli::print_schema(),
         _ => run_configured(CliInvocation::resolve(cli)?).await,
     }
 }

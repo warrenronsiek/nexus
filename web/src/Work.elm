@@ -8,11 +8,10 @@ module Work exposing (detail)
 import Html exposing (Html, a, code, dd, div, dl, dt, h3, h4, p, section, text)
 import Html.Attributes exposing (attribute, class, href)
 import Json.Decode as D
-import Waterfall
 import Wire exposing (Document)
 
 
-detail : (String -> String) -> Waterfall.Node -> Document -> Html msg
+detail : (String -> String) -> { a | label : String, kind : String } -> Document -> Html msg
 detail sessionLink node loaded =
     let
         root = loaded.root

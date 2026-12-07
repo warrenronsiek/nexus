@@ -112,6 +112,9 @@ full base/head revisions, source contribution IDs, and a rollout ID if known.
 Provider/repository/number identifies one PR within the project. A duplicate
 registration reports the existing PR ID; reuse it instead of creating another
 shepherd registry entry.
+If a [ticket](../nexus-tickets/SKILL.md) describes the request, link this PR and
+record what it delivers on the ticket. Record a merge and verified deployment
+as separate observations when their evidence is available.
 Then record `shepherd_assigned` against that PR or rollout subject. Supply the
 current `assignment_event_id` as `expected_assignment`; use null for the first
 assignment. This prevents a stale agent from silently overwriting a newer handoff.

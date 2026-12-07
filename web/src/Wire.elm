@@ -210,6 +210,9 @@ validateEnvelope kind root =
                 "concern_history" -> Just ( "response", "history" )
                 "audit_list" -> Just ( "response", "page" )
                 "audit_get" -> Just ( "response", "detail" )
+                "ticket_search" -> Just ( "kind", "search" )
+                "ticket_get" -> Just ( "kind", "detail" )
+                "ticket_backlinks" -> Just ( "kind", "backlinks" )
                 "delivery_list" -> Just ( "response", "page" )
                 "delivery_get" -> Just ( "response", "detail" )
                 "delivery_watches" -> Just ( "response", "watches" )
@@ -355,6 +358,18 @@ shape kind root =
 
         "concern_history" ->
             rows "observations" (D.map2 (\body input -> Row (str "id" input) (str "event" (field "body" input)) (str "observed_at" input) "concern_observation" body) D.value (D.field "input" D.value))
+
+        "ticket_search" ->
+            required "items" (D.list (D.field "ticket" (row "id" "title" "ticket"))) root
+                |> Result.map (always base)
+
+        "ticket_get" ->
+            Result.map2 (\_ _ -> base)
+                (required "ticket" (row "id" "title" "ticket") root)
+                (required "entries" (D.list (row "id" "body" "ticket_entry")) root)
+
+        "ticket_backlinks" ->
+            trace "items" [ "ticket_id" ]
 
         "audit_list" ->
             rows "items" (row "id" "id" "audit_run")

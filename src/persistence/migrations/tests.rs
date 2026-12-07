@@ -3,8 +3,6 @@
 use super::*;
 use flyway::ChangelogFile;
 
-const CURRENT_SCHEMA_VERSION: u64 = 31;
-
 #[path = "work_history_tests.rs"]
 mod work_history;
 
@@ -45,9 +43,18 @@ fn database_through(filename: &str, version: u64) -> (tempfile::TempDir, std::pa
     (temp, path)
 }
 
+fn current_schema_version() -> u64 {
+    NexusMigrations {}
+        .changelogs()
+        .iter()
+        .map(ChangelogFile::version)
+        .max()
+        .expect("each build embeds at least the initial migration")
+}
+
 fn assert_current_version(path: &Path) {
     let deployed = migrate_database(path).unwrap();
-    assert_eq!(deployed, Some(CURRENT_SCHEMA_VERSION));
+    assert_eq!(deployed, Some(current_schema_version()));
 }
 
 #[test]
@@ -604,7 +611,7 @@ struct SqliteQueryPlan {
 
 #[test]
 fn project_discovery_reads_the_catalog_recency_index() {
-    let (_temp, path) = database_through("project-catalog.db", CURRENT_SCHEMA_VERSION);
+    let (_temp, path) = database_through("project-catalog.db", current_schema_version());
     let mut connection = DbConnection::establish(path.to_str().unwrap()).unwrap();
     // Mirror dashboard/projects.rs recent_projects: Diesel does not expose typed EXPLAIN.
     let plan = diesel::sql_query("EXPLAIN QUERY PLAN SELECT project_id, display_name, last_seen_at FROM projects ORDER BY last_seen_at DESC, project_id ASC LIMIT 17")

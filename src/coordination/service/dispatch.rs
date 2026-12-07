@@ -20,6 +20,8 @@
 // @spec docs/features/sos.md
 // @feature agent-traces
 // @spec docs/features/agent-traces.md
+// @feature tickets
+// @spec docs/features/tickets.md
 // @entrypoint NexusService::handle
 use super::NexusService;
 use crate::coordination::api::{
@@ -107,14 +109,14 @@ impl NexusService {
             | ServiceRequest::MemoryInvalidate(_)
             | ServiceRequest::MemoryConsolidate
             | ServiceRequest::Papercuts(_)
-            | ServiceRequest::Analytics(_)) => self.handle_command(request, project),
-            ServiceRequest::Sos(_) => self.handle_command(request, project),
-            ServiceRequest::Evals(_) => self.handle_command(request, project),
-            ServiceRequest::Work(_) => self.handle_command(request, project),
-            ServiceRequest::Delivery(_) | ServiceRequest::Audit(_) => {
-                self.handle_command(request, project)
-            }
-            ServiceRequest::Concerns(_) => self.handle_command(request, project),
+            | ServiceRequest::Analytics(_)
+            | ServiceRequest::Sos(_)
+            | ServiceRequest::Evals(_)
+            | ServiceRequest::Work(_)
+            | ServiceRequest::Delivery(_)
+            | ServiceRequest::Audit(_)
+            | ServiceRequest::Tickets(_)
+            | ServiceRequest::Concerns(_)) => self.handle_command(request, project),
         }
     }
 
@@ -196,13 +198,8 @@ impl NexusService {
                 self.dispatch_papercuts(command, project).response
             }
             ServiceRequest::Sos(command) => self.dispatch_sos(command, project).response,
-            ServiceRequest::Evals(command) => self.eval_command(command, project),
-            ServiceRequest::Work(command) => self.work_command(command, project),
-            ServiceRequest::Delivery(command) => self.delivery_command(command, project),
-            ServiceRequest::Audit(command) => self.audit_command(command, project),
-            ServiceRequest::Concerns(command) => self.concern_command(command, project),
             ServiceRequest::Analytics(command) => self.analytics_command(command, project),
-            _ => unreachable!("non-command request routed as command"),
+            request => super::history_ops::handle_history_command(self, request, project),
         }
     }
 }

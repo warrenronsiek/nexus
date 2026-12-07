@@ -487,3 +487,72 @@ summary .icon { vertical-align: -4px; margin: 0 6px 0 3px; }
 
 .eval-configurations { margin: 0 0 16px; padding: 12px 18px; border: 1px solid var(--line); border-radius: 3px; }
 .eval-configurations > summary { color: var(--muted); cursor: pointer; }
+
+/* Tickets */
+.ticket-filters {
+  align-items: end;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.ticket-filters .scope-control:first-child { flex: 1 1 230px; }
+.ticket-filters .scope-control { flex: 0 1 180px; min-width: 0; flex-direction: column; align-items: stretch; gap: 4px; }
+.ticket-filters .scope-control > span { display: inline; }
+.ticket-filters input { width: 100%; }
+.ticket-list, .ticket-history, .ticket-features, .ticket-evidence {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ticket-hit { padding: 12px 14px; }
+.ticket-hit + .ticket-hit, .ticket-history > li + li { border-top: 1px solid var(--line); }
+.ticket-heading-line, .ticket-meta {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  min-width: 0;
+}
+.ticket-heading-line { justify-content: space-between; }
+.ticket-heading-line a, .ticket-meta { overflow-wrap: anywhere; }
+.ticket-meta { font-size: 12px; }
+.ticket-preview, .ticket-prose { overflow-wrap: anywhere; white-space: pre-wrap; }
+.ticket-preview { color: var(--muted); }
+.ticket-match {
+  display: block;
+  margin-top: 8px;
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.ticket-match small { margin-right: 8px; }
+.ticket-features, .ticket-evidence { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; }
+.ticket-features li, .ticket-evidence li { min-width: 0; overflow-wrap: anywhere; }
+.ticket-features a { padding: 2px 6px; border: 1px solid var(--line); border-radius: 3px; }
+.ticket-features, .ticket-evidence, .ticket-meta time { font: 12px var(--mono); }
+.ticket-detail { display: grid; gap: 12px; margin-bottom: 12px; }
+.ticket-detail .panel { margin-bottom: 0; }
+.ticket-content, .ticket-current-plan, .ticket-entry-focus, .ticket-history-panel { padding: 14px; }
+.ticket-content h2 { margin-bottom: 4px; font-size: 19px; }
+.ticket-content .ticket-prose { margin-top: 9px; }
+.ticket-entry { padding: 8px 0; }
+.ticket-entry-active {
+  padding-left: 8px;
+  border-left: 2px solid var(--accent);
+  scroll-margin-top: 70px;
+}
+.ticket-backlinks {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel);
+}
+.ticket-match:hover, .ticket-heading-line a:hover, .ticket-evidence a:hover, .ticket-features a:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+@media (max-width: 640px) {
+  .ticket-filters .scope-control:first-child { flex-basis: 100%; }
+  .ticket-filters .scope-control { flex: 1 1 42%; }
+  .ticket-heading-line { align-items: flex-start; gap: 2px 8px; }
+}

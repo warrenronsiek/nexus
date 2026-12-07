@@ -34,6 +34,7 @@ mod records;
 mod session_history;
 mod sos;
 mod store_lock;
+mod tickets;
 mod tool_notices;
 mod work;
 

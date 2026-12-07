@@ -11,10 +11,11 @@ existing repository, agents, tests, eval runners, and delivery process. Nexus
 does not become the owner of that process or select its goals.
 
 Prefer the installed host hooks for ordinary coordination and usage capture.
-Add explicit records where they carry information that cannot be observed:
-motivation, durable knowledge, evidence, child identity, or a missing lifecycle
-boundary. Use memory for knowledge that could change a future agent's decision
-after the current work closes. Record current PR, CI, or rollout progress in its
+Create a ticket at the start of a distinct assignment and pass its ID along with
+the work. Add explicit records to preserve intent, evidence, child identity, or
+a missing lifecycle boundary. Use memory for knowledge that could change a
+future agent's decision after the current work closes. Record current PR, CI,
+or rollout progress in its
 existing work history or delivery workflow. Use affected areas when reporting
 a code concern so the Code Map can group the evidence. Keep these records part
 of the existing workflow.
@@ -44,6 +45,7 @@ commands. See [setup and updates](../nexus-setup/SKILL.md) for version checks.
 | `usage-analytics` | Understand available versus used tools, skills, scripts, and semantic activity categories. | [nexus-usage-analytics](../nexus-usage-analytics/SKILL.md) |
 | `observability-ui` | Inspect current coordination and historical records through the authenticated read-only web interface. | [nexus-observability](../nexus-observability/SKILL.md) |
 | `work-history` | Preserve logical work, nested attempts, agents, timing, CI, and delivery evidence across sessions. | [nexus-work-history](../nexus-work-history/SKILL.md) |
+| `tickets` | Record a new assignment, its plans and outcomes, and related evidence. Search previous assignments. | [nexus-tickets](../nexus-tickets/SKILL.md) |
 | `delivery-coordination` | Find PR shepherds and origin agents, check promotion readiness, and track rollouts and remediation receipts. | [nexus-pr-management](../nexus-pr-management/SKILL.md) |
 | `evals` | Retain eval versions, reasons for change, call context, flexible metrics, artifacts, and caller-run results. | [nexus-eval-history](../nexus-eval-history/SKILL.md) |
 | `architecture-tooling` | Find and maintain feature-shaped source ownership and specifications when changing Nexus. | [nexus-development](../nexus-development/SKILL.md) |
@@ -74,9 +76,10 @@ repository rollout.
 
 ## Connect capabilities without collapsing their meaning
 
-An existing coding flow can use coordination while editing, memory for a
-decision worth retaining, work history for the implementation and its child
-reviews/tests, and eval history for the versioned measurement and result. Usage
+An existing coding flow can use a ticket for the request, coordination while
+editing, memory for a decision worth retaining, work history for the
+implementation and its child reviews and tests, and eval history for the
+versioned measurement and result. Usage
 analytics answers which capabilities agents used and what availability was
 observed. Invocation counts alone do not establish availability or task
 duration. Papercuts track ambient development/environment friction; Code concerns

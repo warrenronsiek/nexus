@@ -1,6 +1,8 @@
 // @feature agent-traces
+// @feature tickets
 // @feature runtime
 // @spec docs/features/agent-traces.md
+// @spec docs/features/tickets.md
 // @spec docs/features/runtime.md
 // @boundary mcp-json
 use super::support::{HttpMcpClient, RunningService};
@@ -8,13 +10,27 @@ use reqwest::StatusCode;
 use serde_json::{json, Value};
 
 #[tokio::test]
-async fn streamable_http_mcp_exposes_the_bundled_trace_setup_skill() {
-    const URI: &str = "nexus://skills/nexus-agent-traces";
-    const MIME_TYPE: &str = "text/markdown";
+async fn streamable_http_mcp_exposes_bundled_skills() {
     let service = RunningService::start(Vec::new()).await;
-    let mut mcp = HttpMcpClient::new(&service, "shared");
+    for (uri, source) in [
+        (
+            "nexus://skills/nexus-agent-traces",
+            include_str!("../../skills/nexus-agent-traces/SKILL.md"),
+        ),
+        (
+            "nexus://skills/nexus-tickets",
+            include_str!("../../skills/nexus-tickets/SKILL.md"),
+        ),
+    ] {
+        assert_skill_resource(&service, uri, source).await;
+    }
+}
+
+async fn assert_skill_resource(service: &RunningService, uri: &str, source: &str) {
+    const MIME_TYPE: &str = "text/markdown";
+    let mut mcp = HttpMcpClient::new(service, "shared");
     let read = json!({
-        "jsonrpc": "2.0", "id": 3, "method": "resources/read", "params": {"uri": URI}
+        "jsonrpc": "2.0", "id": 3, "method": "resources/read", "params": {"uri": uri}
     });
     let unauthorized = reqwest::Client::new()
         .post(service.endpoint("/mcp"))
@@ -39,8 +55,8 @@ async fn streamable_http_mcp_exposes_the_bundled_trace_setup_skill() {
         .as_array()
         .expect("expected a resource catalog")
         .iter()
-        .find(|entry| entry["uri"] == URI)
-        .expect("trace setup skill must appear in resources/list");
+        .find(|entry| entry["uri"] == uri)
+        .unwrap_or_else(|| panic!("{uri} must appear in resources/list"));
     assert_eq!(entry["mimeType"], MIME_TYPE);
 
     let response = mcp
@@ -52,10 +68,7 @@ async fn streamable_http_mcp_exposes_the_bundled_trace_setup_skill() {
         .await
         .unwrap();
     let content = &response["result"]["contents"][0];
-    assert_eq!(content["uri"], URI);
+    assert_eq!(content["uri"], uri);
     assert_eq!(content["mimeType"], MIME_TYPE);
-    assert_eq!(
-        content["text"],
-        include_str!("../../skills/nexus-agent-traces/SKILL.md")
-    );
+    assert_eq!(content["text"], source);
 }

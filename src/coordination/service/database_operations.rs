@@ -4,12 +4,15 @@
 // @spec docs/features/persistence.md
 // @feature agent-traces
 // @spec docs/features/agent-traces.md
+// @feature tickets
+// @spec docs/features/tickets.md
 use super::DatabaseOperation::{self, History, Interactive, Lifecycle, Write};
 use crate::analytics::types::AnalyticsCommand;
 use crate::audit::AuditAction;
 use crate::code_concerns::ConcernAction;
 use crate::coordination::api::{EvalAction, PapercutCommand, ServiceRequest, SosCommand};
 use crate::delivery::DeliveryAction;
+use crate::tickets::TicketAction;
 use crate::work_history::WorkAction;
 
 pub(super) trait StorageOperation {
@@ -36,6 +39,7 @@ impl ServiceRequest {
             Self::Work(command) => command.command.database_operation(),
             Self::Delivery(command) => command.command.database_operation(),
             Self::Audit(command) => command.command.database_operation(),
+            Self::Tickets(command) => command.command.database_operation(),
             Self::Traces(_) => History,
             Self::Config | Self::UiPreferences | Self::Analyze(_) | Self::MemoryConsolidate => {
                 return None
@@ -102,6 +106,16 @@ impl StorageOperation for AuditAction {
             Self::Append { .. } => Write,
             Self::Journal { .. } => History,
             _ => Interactive,
+        }
+    }
+}
+
+impl StorageOperation for TicketAction {
+    fn database_operation(&self) -> DatabaseOperation {
+        if self.is_read() {
+            History
+        } else {
+            Write
         }
     }
 }

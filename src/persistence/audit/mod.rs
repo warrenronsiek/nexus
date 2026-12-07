@@ -2,6 +2,8 @@
 // @feature persistence
 // @spec docs/features/audit-registry.md
 // @spec docs/features/persistence.md
+// @feature tickets
+// @spec docs/features/tickets.md
 // @entrypoint Store::audit_command
 mod queries;
 
@@ -167,11 +169,43 @@ fn insert(
         actor_json: serde_json::to_string(actor)?,
         input_json: payload.into(),
     };
-    diesel::insert_into(records::table)
-        .values(&row)
-        .execute(connection)?;
-    super::dashboard::touch_project(connection, project, None, now)?;
+    persist_row(connection, actor, &row, &input.event, now)?;
     Ok(row)
+}
+
+fn persist_row(
+    connection: &mut DbConnection,
+    actor: &WorkActor,
+    row: &JournalRow,
+    event: &AuditEvent,
+    now: DateTime<Utc>,
+) -> Result<()> {
+    diesel::insert_into(records::table)
+        .values(row)
+        .execute(connection)?;
+    let project = &row.project_id;
+    if let Some(run_id) = row.run_id.as_deref() {
+        for (ticket_id, entry_id) in event.ticket_references() {
+            super::tickets::link_audit_run(
+                connection,
+                project,
+                actor,
+                super::tickets::AuditTicketLink {
+                    ticket_id,
+                    entry_id,
+                    run_id,
+                },
+                now,
+            )
+            .map_err(|error| {
+                match error.downcast_ref::<crate::tickets::TicketRejection>() {
+                    Some(rejection) => invalid(rejection).into(),
+                    None => error,
+                }
+            })?;
+        }
+    }
+    super::dashboard::touch_project(connection, project, None, now)
 }
 
 fn find(
