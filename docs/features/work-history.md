@@ -464,6 +464,12 @@ write access. Missing export support leaves explicit handoff available. Export
 failure does not prevent work capture or block the host; explicit ingestion
 reports `environment_handoff: "unavailable"` separately from capture health.
 
+Claude starts MCP servers before `SessionStart` runs, so a Claude MCP companion
+never sees that export. With no `NEXUS_HOST_SESSION_ID` or `NEXUS_WORK_CONTEXT`,
+it binds to Claude's own `CLAUDE_CODE_SESSION_ID`, so its calls (a remediation
+acknowledgement in particular) carry the same session the prompt hook delivered
+to. Hosts without a native session variable keep the generated `mcp-` session.
+
 V16 adds a rebuildable `has_host_capture` candidate index to work subjects and
 receipt-order indexes for independent root/activity reads. Backfill examines only
 retained session observations carrying host adapter metadata; original source

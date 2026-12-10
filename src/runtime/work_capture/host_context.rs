@@ -79,13 +79,25 @@ pub(crate) fn companion_host_session(agent: &str) -> Result<Option<String>> {
     if identity.agent.as_deref().is_some_and(|host| host != agent) {
         return Ok(None);
     }
-    if let Some(session) = &identity.session_id {
+    let session = identity.session_id.or_else(|| native_host_session(agent));
+    if let Some(session) = &session {
         if session.trim().is_empty() || session.len() > 512 || session.chars().any(char::is_control)
         {
             bail!("invalid MCP host session identity");
         }
     }
-    Ok(identity.session_id)
+    Ok(session)
+}
+
+/// The session identity a host exports to every child it spawns, MCP servers included.
+/// Hosts start MCP servers before any Nexus hook runs, so these processes never see the
+/// hook-written `NEXUS_HOST_SESSION_ID`; without the native identity, a recipient's
+/// acknowledgement would arrive under a synthetic session and be rejected.
+fn native_host_session(agent: &str) -> Option<String> {
+    match agent {
+        "claude" => std::env::var("CLAUDE_CODE_SESSION_ID").ok(),
+        _ => None,
+    }
 }
 
 impl WorkHandoff {

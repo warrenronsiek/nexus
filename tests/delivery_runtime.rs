@@ -373,3 +373,34 @@ fn mcp_recipient_uses_the_same_inherited_host_handoff_as_the_cli() {
     let body = &result["structuredContent"];
     assert_eq!(body["delivery"], "received", "{result}");
 }
+
+#[test]
+fn claude_mcp_recipient_acknowledges_with_its_native_session_identity() {
+    let mut harness = Harness::start();
+    let stored = harness.call("nexus_delivery", json!({"action":"record","observations":[{
+        "id":"native-origin","occurred_at":"2026-11-15T12:00:00Z","body":{
+            "event":"contribution_registered","contribution":{
+                "id":"native-implementation","repository":"example/repo","title":"Implementation",
+                "origin":{"agent":"claude","session_id":"claude-native-session"},
+                "features":["timeline"],"rationale":"Fix timeline coherence"
+            }
+        }
+    }]}));
+    assert_eq!(stored["ok"], true, "{stored}");
+    let queued = harness.call(
+        "nexus_delivery",
+        json!({"action":"remediate","request":{
+            "id":"native-remediation","origin":{"repository":"example/repo","feature":"timeline"},
+            "title":"Investigate","message":"Confirm the timeline fix"
+        }}),
+    );
+    assert_eq!(queued["delivery"], "queued", "{queued}");
+    let result = harness.companion_call_with_context(
+        "claude",
+        "nexus_delivery",
+        json!({"action":"acknowledge","id":"native-remediation"}),
+        &[("CLAUDE_CODE_SESSION_ID", "claude-native-session")],
+    );
+    let body = &result["structuredContent"];
+    assert_eq!(body["delivery"], "received", "{result}");
+}

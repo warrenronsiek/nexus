@@ -256,6 +256,7 @@ impl Harness {
             .env_remove("NEXUS_HOST_SESSION_ID")
             .env_remove("NEXUS_AGENT")
             .env_remove("NEXUS_WORK_CONTEXT")
+            .env_remove("CLAUDE_CODE_SESSION_ID")
             .envs(context.iter().copied())
             .current_dir(&self.root)
             .stdin(Stdio::piped())
