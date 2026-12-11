@@ -79,13 +79,45 @@ pub(crate) fn companion_host_session(agent: &str) -> Result<Option<String>> {
     if identity.agent.as_deref().is_some_and(|host| host != agent) {
         return Ok(None);
     }
-    if let Some(session) = &identity.session_id {
-        if session.trim().is_empty() || session.len() > 512 || session.chars().any(char::is_control)
-        {
-            bail!("invalid MCP host session identity");
-        }
+    let session = identity.session_id.or_else(|| native_host_session(agent));
+    if session
+        .as_deref()
+        .is_some_and(|session| !valid_session(session))
+    {
+        bail!("invalid MCP host session identity");
     }
-    Ok(identity.session_id)
+    Ok(session)
+}
+
+/// The session a host declares in one MCP request's `_meta`. Codex and agy start one MCP
+/// server before any hook runs and export no session variable to it, but stamp every tool
+/// call with the thread or conversation that made it — the same identity their hooks report.
+/// Only the named host's own key counts, so one host cannot speak for another's session.
+pub(crate) fn declared_host_session(agent: &str, meta: &serde_json::Value) -> Option<String> {
+    let pointer = match agent {
+        "codex" => "/x-codex-turn-metadata/session_id",
+        "agy" => "/antigravity.google~1conversation_id",
+        _ => return None,
+    };
+    meta.pointer(pointer)
+        .and_then(serde_json::Value::as_str)
+        .filter(|session| valid_session(session))
+        .map(str::to_owned)
+}
+
+fn valid_session(session: &str) -> bool {
+    !session.trim().is_empty() && session.len() <= 512 && !session.chars().any(char::is_control)
+}
+
+/// The session identity a host exports to every child it spawns, MCP servers included.
+/// Hosts start MCP servers before any Nexus hook runs, so these processes never see the
+/// hook-written `NEXUS_HOST_SESSION_ID`; without the native identity, a recipient's
+/// acknowledgement would arrive under a synthetic session and be rejected.
+fn native_host_session(agent: &str) -> Option<String> {
+    match agent {
+        "claude" => std::env::var("CLAUDE_CODE_SESSION_ID").ok(),
+        _ => None,
+    }
 }
 
 impl WorkHandoff {

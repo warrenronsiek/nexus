@@ -373,3 +373,102 @@ fn mcp_recipient_uses_the_same_inherited_host_handoff_as_the_cli() {
     let body = &result["structuredContent"];
     assert_eq!(body["delivery"], "received", "{result}");
 }
+
+#[test]
+fn codex_mcp_recipient_acknowledges_with_the_session_its_requests_declare() {
+    let receipt = acknowledge_as(
+        ("codex", "codex-thread"),
+        "codex",
+        json!({"x-codex-turn-metadata":{"session_id":"codex-thread","turn_id":"turn-1"},
+               "sessionId":"codex-thread","threadId":"codex-thread"}),
+    );
+    assert_eq!(receipt["delivery"], "received", "{receipt}");
+}
+
+#[test]
+fn agy_mcp_recipient_acknowledges_with_the_conversation_its_requests_declare() {
+    let receipt = acknowledge_as(
+        ("agy", "agy-conversation"),
+        "agy",
+        json!({"antigravity.google/conversation_id":"agy-conversation"}),
+    );
+    assert_eq!(receipt["delivery"], "received", "{receipt}");
+}
+
+#[test]
+fn a_host_cannot_claim_another_hosts_declared_session() {
+    let receipt = acknowledge_as(
+        ("agy", "agy-conversation"),
+        "codex",
+        json!({"antigravity.google/conversation_id":"agy-conversation"}),
+    );
+    assert_ne!(receipt["delivery"], "received", "{receipt}");
+}
+
+/// Queues a remediation for `recipient`, then acknowledges it from a `caller` companion
+/// whose only session evidence is the request `_meta`.
+fn acknowledge_as(recipient: (&str, &str), caller: &str, meta: Value) -> Value {
+    let harness = native_remediation(recipient.0, recipient.1);
+    harness.companion_call_with_meta(
+        caller,
+        "nexus_delivery",
+        json!({"action":"acknowledge","id":"native-remediation"}),
+        meta,
+    )["structuredContent"]
+        .clone()
+}
+
+/// Queues a remediation addressed to the session that registered the contribution.
+fn native_remediation(agent: &str, session: &str) -> Harness {
+    let mut harness = Harness::start();
+    let stored = harness.call("nexus_delivery", json!({"action":"record","observations":[{
+        "id":"native-origin","occurred_at":"2026-11-15T12:00:00Z","body":{
+            "event":"contribution_registered","contribution":{
+                "id":"native-implementation","repository":"example/repo","title":"Implementation",
+                "origin":{"agent":agent,"session_id":session},
+                "features":["timeline"],"rationale":"Fix timeline coherence"
+            }
+        }
+    }]}));
+    assert_eq!(stored["ok"], true, "{stored}");
+    let queued = harness.call(
+        "nexus_delivery",
+        json!({"action":"remediate","request":{
+            "id":"native-remediation","origin":{"repository":"example/repo","feature":"timeline"},
+            "title":"Investigate","message":"Confirm the timeline fix"
+        }}),
+    );
+    assert_eq!(queued["delivery"], "queued", "{queued}");
+    harness
+}
+
+#[test]
+fn claude_mcp_recipient_acknowledges_with_its_native_session_identity() {
+    let mut harness = Harness::start();
+    let stored = harness.call("nexus_delivery", json!({"action":"record","observations":[{
+        "id":"native-origin","occurred_at":"2026-11-15T12:00:00Z","body":{
+            "event":"contribution_registered","contribution":{
+                "id":"native-implementation","repository":"example/repo","title":"Implementation",
+                "origin":{"agent":"claude","session_id":"claude-native-session"},
+                "features":["timeline"],"rationale":"Fix timeline coherence"
+            }
+        }
+    }]}));
+    assert_eq!(stored["ok"], true, "{stored}");
+    let queued = harness.call(
+        "nexus_delivery",
+        json!({"action":"remediate","request":{
+            "id":"native-remediation","origin":{"repository":"example/repo","feature":"timeline"},
+            "title":"Investigate","message":"Confirm the timeline fix"
+        }}),
+    );
+    assert_eq!(queued["delivery"], "queued", "{queued}");
+    let result = harness.companion_call_with_context(
+        "claude",
+        "nexus_delivery",
+        json!({"action":"acknowledge","id":"native-remediation"}),
+        &[("CLAUDE_CODE_SESSION_ID", "claude-native-session")],
+    );
+    let body = &result["structuredContent"];
+    assert_eq!(body["delivery"], "received", "{result}");
+}

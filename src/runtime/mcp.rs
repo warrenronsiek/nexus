@@ -64,7 +64,7 @@ pub(crate) const PROTOCOL_VERSION: &str = "2025-06-18";
 const MAX_IN_FLIGHT_STDIO_REQUESTS: usize = 32;
 const MAX_QUEUED_STDIO_RESPONSES: usize = 32;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct McpInvocationContext {
     session_id: String,
     project_root: Option<String>,
@@ -85,6 +85,18 @@ impl McpInvocationContext {
             agent: agent.to_owned(),
             internal_process: super::internal_process::active(),
         })
+    }
+
+    /// Binds one request to the session its host declared for it. A single companion can
+    /// serve several host threads, so the per-request declaration outranks the process one.
+    fn for_request(&self, request: &Value) -> Self {
+        let declared = request.pointer("/params/_meta").and_then(|meta| {
+            crate::runtime::work_capture::declared_host_session(&self.agent, meta)
+        });
+        Self {
+            session_id: declared.unwrap_or_else(|| self.session_id.clone()),
+            ..self.clone()
+        }
     }
 
     pub(crate) fn remote(
@@ -168,7 +180,7 @@ pub async fn serve_stdio(
             .map_err(|_| anyhow::anyhow!("stdio MCP request gate closed"))?;
         let (invoker, invocation_context, responses) = (
             invoker.clone(),
-            invocation_context.clone(),
+            invocation_context.for_request(&request),
             responses.clone(),
         );
         tokio::spawn(async move {

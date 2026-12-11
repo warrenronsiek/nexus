@@ -245,6 +245,25 @@ impl Harness {
         arguments: Value,
         context: &[(&str, &str)],
     ) -> Value {
+        self.companion_request(agent, json!({"name":name,"arguments":arguments}), context)
+    }
+
+    /// Calls a tool the way a host that declares its session in request `_meta` does.
+    pub fn companion_call_with_meta(
+        &self,
+        agent: &str,
+        name: &str,
+        arguments: Value,
+        meta: Value,
+    ) -> Value {
+        self.companion_request(
+            agent,
+            json!({"_meta":meta,"name":name,"arguments":arguments}),
+            &[],
+        )
+    }
+
+    fn companion_request(&self, agent: &str, params: Value, context: &[(&str, &str)]) -> Value {
         let mut child = Command::new(env!("CARGO_BIN_EXE_nexus"))
             .args([
                 "--config",
@@ -256,6 +275,7 @@ impl Harness {
             .env_remove("NEXUS_HOST_SESSION_ID")
             .env_remove("NEXUS_AGENT")
             .env_remove("NEXUS_WORK_CONTEXT")
+            .env_remove("CLAUDE_CODE_SESSION_ID")
             .envs(context.iter().copied())
             .current_dir(&self.root)
             .stdin(Stdio::piped())
@@ -265,7 +285,7 @@ impl Harness {
             .unwrap();
         let mut connection =
             StdioMcpConnection::new(child.stdin.take().unwrap(), child.stdout.take().unwrap());
-        let response = connection.request("tools/call", json!({"name":name,"arguments":arguments}));
+        let response = connection.request("tools/call", params);
         let _ = child.kill();
         let _ = child.wait();
         response["result"].clone()
