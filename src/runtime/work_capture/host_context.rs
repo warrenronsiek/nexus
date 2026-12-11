@@ -80,13 +80,33 @@ pub(crate) fn companion_host_session(agent: &str) -> Result<Option<String>> {
         return Ok(None);
     }
     let session = identity.session_id.or_else(|| native_host_session(agent));
-    if let Some(session) = &session {
-        if session.trim().is_empty() || session.len() > 512 || session.chars().any(char::is_control)
-        {
-            bail!("invalid MCP host session identity");
-        }
+    if session
+        .as_deref()
+        .is_some_and(|session| !valid_session(session))
+    {
+        bail!("invalid MCP host session identity");
     }
     Ok(session)
+}
+
+/// The session a host declares in one MCP request's `_meta`. Codex and agy start one MCP
+/// server before any hook runs and export no session variable to it, but stamp every tool
+/// call with the thread or conversation that made it — the same identity their hooks report.
+/// Only the named host's own key counts, so one host cannot speak for another's session.
+pub(crate) fn declared_host_session(agent: &str, meta: &serde_json::Value) -> Option<String> {
+    let pointer = match agent {
+        "codex" => "/x-codex-turn-metadata/session_id",
+        "agy" => "/antigravity.google~1conversation_id",
+        _ => return None,
+    };
+    meta.pointer(pointer)
+        .and_then(serde_json::Value::as_str)
+        .filter(|session| valid_session(session))
+        .map(str::to_owned)
+}
+
+fn valid_session(session: &str) -> bool {
+    !session.trim().is_empty() && session.len() <= 512 && !session.chars().any(char::is_control)
 }
 
 /// The session identity a host exports to every child it spawns, MCP servers included.

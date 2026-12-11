@@ -468,7 +468,13 @@ Claude starts MCP servers before `SessionStart` runs, so a Claude MCP companion
 never sees that export. With no `NEXUS_HOST_SESSION_ID` or `NEXUS_WORK_CONTEXT`,
 it binds to Claude's own `CLAUDE_CODE_SESSION_ID`, so its calls (a remediation
 acknowledgement in particular) carry the same session the prompt hook delivered
-to. Hosts without a native session variable keep the generated `mcp-` session.
+to. Codex and agy export no session variable to MCP servers, but stamp every
+tool call's `_meta` with the thread or conversation that made it
+(`x-codex-turn-metadata.session_id`, `antigravity.google/conversation_id`), the
+same identity their hooks report. The companion binds each request to that
+declaration, which outranks the process identity because one companion may serve
+several host threads; only the named host's own key is read. Hosts that declare
+neither keep the generated `mcp-` session.
 
 V16 adds a rebuildable `has_host_capture` candidate index to work subjects and
 receipt-order indexes for independent root/activity reads. Backfill examines only
