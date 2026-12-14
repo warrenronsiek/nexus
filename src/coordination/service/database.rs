@@ -1,3 +1,5 @@
+// @feature evals
+// @spec docs/features/evals.md
 // @feature agent-traces
 // @spec docs/features/agent-traces.md
 // @feature persistence
@@ -16,6 +18,7 @@ use std::time::Duration;
 pub(crate) enum DatabaseOperation {
     Interactive,
     History,
+    EvalSearch,
     Write,
     Lifecycle,
     Maintenance,
@@ -24,9 +27,10 @@ pub(crate) enum DatabaseOperation {
 }
 
 impl DatabaseOperation {
-    pub(crate) const ALL: [Self; 7] = [
+    pub(crate) const ALL: [Self; 8] = [
         Self::Interactive,
         Self::History,
+        Self::EvalSearch,
         Self::Write,
         Self::Lifecycle,
         Self::Maintenance,
@@ -39,7 +43,11 @@ impl DatabaseOperation {
             Self::Interactive => 3,
             Self::History => 2,
             Self::TraceIngest => 4,
-            Self::Write | Self::Lifecycle | Self::Maintenance | Self::TraceProjection => 1,
+            Self::Write
+            | Self::Lifecycle
+            | Self::Maintenance
+            | Self::TraceProjection
+            | Self::EvalSearch => 1,
         }
     }
 

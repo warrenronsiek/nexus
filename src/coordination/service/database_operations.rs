@@ -1,3 +1,5 @@
+// @feature evals
+// @spec docs/features/evals.md
 // @feature coordination
 // @feature persistence
 // @spec docs/features/coordination.md
@@ -6,7 +8,7 @@
 // @spec docs/features/agent-traces.md
 // @feature tickets
 // @spec docs/features/tickets.md
-use super::DatabaseOperation::{self, History, Interactive, Lifecycle, Write};
+use super::DatabaseOperation::{self, EvalSearch, History, Interactive, Lifecycle, Write};
 use crate::analytics::types::AnalyticsCommand;
 use crate::audit::AuditAction;
 use crate::code_concerns::ConcernAction;
@@ -56,6 +58,9 @@ impl StorageOperation for EvalAction {
             | Self::BlobBegin { .. }
             | Self::BlobPut { .. }
             | Self::BlobAbort { .. } => Write,
+            Self::List {
+                search: Some(_), ..
+            } => EvalSearch,
             Self::Dashboard { .. } | Self::Why { .. } | Self::BlobSeal { .. } => History,
             _ => Interactive,
         }

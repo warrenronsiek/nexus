@@ -94,9 +94,10 @@ Ordinary projection queries apply deterministic database windows before material
 continuous holds of 30 seconds or more. Ordinary contention remains healthy
 through the independent probe. The production healthcheck also bounds the pre-ready phase: twelve consecutive failed probes send `SIGKILL` to PID 1, allowing Compose to recover even before the server installs its handled `SIGTERM` path. Migration and application SQLite connections use the same bounded two-second busy timeout, so a short commit from the daemon does not make an independent reader fail immediately. Migration files are immutable, monotonically versioned `V<version>_<description>.sql` scripts. Existing scripts are never rewritten or deleted after release; schema changes add a later file to both backend directories. Migration zero bootstraps Flyway's own typed history table. The driver applies each changelog and inserts its deployed-history row in the same transaction, so a failed script leaves neither partial schema nor an `in_progress` row that can block a later restart; the runner stops on the first failure. SQLite migration tests cover fresh installation, failure-and-retry atomicity, and historical upgrades; feature-gated PostgreSQL tests run the corresponding schema before exercising coordination, memory, papercuts, and all readiness paths.
 
-The remote deployment has one authoritative `nexus-server` process per PostgreSQL database. One thirteen-connection Diesel pool serves the operational database. Admission
+The remote deployment has one authoritative `nexus-server` process per PostgreSQL database. One fourteen-connection Diesel pool serves the operational database. Admission
 reserves three leases for interactive reads, two for expensive history reads and
-exports, and one each for deliberate writes, lifecycle hooks, and maintenance.
+exports, and one each for eval text search, deliberate writes, lifecycle hooks, and
+maintenance.
 Four additional leases serve application trace ingress and one serves invocation
 projection and payload expiry. The readiness probe has its own connection. Migrations run before the pool opens
 and broken connections are replaced. SQLite uses its single connection and
@@ -104,6 +105,18 @@ existing retry behavior. Read-modify-write aggregate transactions acquire one da
 Trace ingestion commits events and their pending batch together. The projector
 uses a separate transaction lock to serialize invocation updates while
 independent batches can continue writing. Memory consolidation plus papercut review scheduling are in process; running several replicas over one database is therefore outside the supported lifecycle model. PostgreSQL exists to share one Nexus instance across compute environments, not yet to provide horizontally scaled service replicas.
+
+### Upgrade a large eval history
+
+V33 uses the PostgreSQL `pg_trgm` extension, which must be available to the
+migration role. On a populated service, prebuild the exact index online before
+upgrading to avoid holding off eval writes during the initial build. Run
+`CREATE EXTENSION IF NOT EXISTS pg_trgm` and then
+`CREATE INDEX CONCURRENTLY IF NOT EXISTS eval_records_search_trgm ON eval_records USING gin (search_text gin_trgm_ops)`
+as separate statements outside a transaction. Confirm that `pg_index.indisvalid`
+is true before upgrading. If an interrupted concurrent build left an invalid
+index, drop that invalid index concurrently and retry the build. The upgrade
+records the migration and accepts an already-valid index.
 
 ### SQLite to PostgreSQL transfer
 

@@ -56,7 +56,12 @@ receipt-cutoff cursor. SQL wildcard characters remain literal. V18 supplies a
 backend-specific prefix index; a character-prefix equality check preserves exact
 case on SQLite as well as PostgreSQL. Use this filter to navigate a known record
 namespace without searching unrelated record bodies. `search` retains its
-case-normalized contains search over titles and encoded records.
+case-normalized literal substring search over titles and encoded records.
+PostgreSQL migration V33 adds a trigram index for this predicate. The service
+admits one eval text search at a time, independent of interactive reads, and
+PostgreSQL cancels any search statement that runs for two seconds. An expired
+search returns an error; the caller can narrow the search term or add filters
+and retry with the same cursor.
 `Store::get_eval_record` returns the original typed body and provenance.
 `Store::why_eval_record` follows the recorded evidence graph with a bounded
 visited set, including incoming superseding explanations/decisions, regrading,
