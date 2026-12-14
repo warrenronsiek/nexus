@@ -6,7 +6,7 @@
 // @entrypoint Store::why_eval_record
 use super::rows::RecordRow;
 use crate::evals::*;
-use crate::persistence::backend::{escape_like, DbBackend, LIKE_ESCAPE};
+use crate::persistence::backend::{escape_like, DbBackend, DbConnection, LIKE_ESCAPE};
 use crate::persistence::schema::{eval_dimensions, eval_links, eval_records};
 use crate::persistence::Store;
 use anyhow::{bail, Context, Result};
@@ -18,6 +18,11 @@ use std::collections::{HashSet, VecDeque};
 
 diesel::define_sql_function! {
     fn substr(value: diesel::sql_types::Text, start: diesel::sql_types::Integer, count: diesel::sql_types::Integer) -> diesel::sql_types::Text;
+}
+
+#[cfg(feature = "postgres")]
+diesel::define_sql_function! {
+    fn set_config(name: diesel::sql_types::Text, value: diesel::sql_types::Text, local: diesel::sql_types::Bool) -> diesel::sql_types::Text;
 }
 
 #[derive(Serialize, Deserialize)]
@@ -53,20 +58,15 @@ impl Store {
 
     pub fn list_eval_records(&mut self, project: &str, query: &EvalQuery) -> Result<EvalPage> {
         let page = PageSelection::new(query)?;
-        let mut rows = selection(project, query, &page)
-            .order(eval_records::id.asc())
-            .limit((page.limit + 1) as i64)
-            .select(RecordRow::as_select())
-            .load::<RecordRow>(&mut self.connection)?;
-        let next_cursor = page.next_cursor(&mut rows)?;
-        let records = rows
-            .into_iter()
-            .map(|row| header(&mut self.connection, project, row))
-            .collect::<Result<_>>()?;
-        Ok(EvalPage {
-            records,
-            next_cursor,
-        })
+        #[cfg(feature = "postgres")]
+        if query.search.is_some() {
+            return self.connection.transaction(|connection| {
+                diesel::select(set_config("statement_timeout", "2s", true))
+                    .get_result::<String>(connection)?;
+                load_page(connection, project, query, &page)
+            });
+        }
+        load_page(&mut self.connection, project, query, &page)
     }
 
     pub fn why_eval_record(&mut self, project: &str, id: &str, limit: u32) -> Result<EvalHistory> {
@@ -104,11 +104,29 @@ impl Store {
     }
 }
 
-fn corrections(
-    connection: &mut crate::persistence::backend::DbConnection,
+fn load_page(
+    connection: &mut DbConnection,
     project: &str,
-    id: &str,
-) -> Result<Vec<String>> {
+    query: &EvalQuery,
+    page: &PageSelection,
+) -> Result<EvalPage> {
+    let mut rows = selection(project, query, page)
+        .order(eval_records::id.asc())
+        .limit((page.limit + 1) as i64)
+        .select(RecordRow::as_select())
+        .load::<RecordRow>(connection)?;
+    let next_cursor = page.next_cursor(&mut rows)?;
+    let records = rows
+        .into_iter()
+        .map(|row| header(connection, project, row))
+        .collect::<Result<_>>()?;
+    Ok(EvalPage {
+        records,
+        next_cursor,
+    })
+}
+
+fn corrections(connection: &mut DbConnection, project: &str, id: &str) -> Result<Vec<String>> {
     Ok(eval_links::table
         .filter(eval_links::project_id.eq(project))
         .filter(eval_links::target_id.eq(id))
@@ -225,11 +243,7 @@ fn with_dimension<'a>(
     }
 }
 
-fn header(
-    connection: &mut crate::persistence::backend::DbConnection,
-    project: &str,
-    row: RecordRow,
-) -> Result<EvalHeader> {
+fn header(connection: &mut DbConnection, project: &str, row: RecordRow) -> Result<EvalHeader> {
     let dimensions = eval_dimensions::table
         .filter(eval_dimensions::project_id.eq(project))
         .filter(eval_dimensions::record_id.eq(&row.id))

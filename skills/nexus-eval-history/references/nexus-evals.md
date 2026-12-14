@@ -30,8 +30,10 @@ nexus eval schema
 For record-ID navigation, prefer `--id-prefix` (MCP `id_prefix`) with the known
 namespace. It is literal and case-sensitive, accepts up to 512 UTF-8 bytes,
 and uses a prefix index. `%`, `_`, and `!` have no wildcard meaning. `--search`
-looks inside titles and encoded record bodies, so use it when text search is
-the intended operation rather than as a substitute for ID navigation.
+looks for literal substrings inside titles and encoded record bodies. PostgreSQL
+indexes this search and cancels a statement after two seconds. If a search times
+out, use a more specific term or additional filters. Keep the same filters and
+cursor when retrying the same page.
 
 List pages are ordered by record ID. Pass `next_cursor` to `--after` or MCP
 `after` with the same project and filters. The cursor keeps the first page's
