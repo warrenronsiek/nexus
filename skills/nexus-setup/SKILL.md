@@ -72,7 +72,7 @@ Open the printed loopback URL (default port 7338), then sign in. The normal
 local/remote transport selects the data authority. All browser features,
 including Memory, are read-only. Use the existing CLI/MCP for authored changes.
 
-For a source-managed Compose stack, pass that path to
+The service container has a limited command set. Run administrative tools from the host. For a source-managed Compose stack, pass that path to
 `scripts/start-docker-service.sh --web-credentials /absolute/path/to/web-credentials.json`.
 The helper installs it privately in the persistent volume before startup. The
 browser shares service port 7337. No viewer credential is configured by default;
