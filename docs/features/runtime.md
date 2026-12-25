@@ -264,6 +264,8 @@ SOS applies the same bound session, agent, and working-directory context without
 
 Build-context exclusions apply recursively to SQLite `.db`, `.sqlite`, and `.sqlite3` files and to rollback-journal, WAL, and shared-memory sidecars, so `COPY . .` cannot ingest a nested local store or its transient contents.
 
+The service image starts from an empty filesystem. It includes the PostgreSQL-backed Nexus process, SQLite export helper, readiness and staging commands, and their linked libraries. The runtime keeps Debian package records for inventory. Add new native or shell dependencies explicitly and exercise them in the Compose smoke test.
+
 Model-backed operations execute where `NexusService` runs. The base Docker image deliberately does not bundle or authenticate Codex or Claude. More importantly, `nexus-server` disables in-process providers by default because a same-UID subprocess can read the server's secret file or process state despite environment and working-directory scrubbing. `--allow-local-providers` is an explicit escape hatch only for a configured command that enters an externally enforced OS isolation boundary; the flag itself provides no isolation. Provider absence or denial does not disable deterministic coordination or the raw memory and papercut operations. Local-daemon provider behavior is unchanged.
 
 SOS ingestion and inspection likewise remain available without a provider; accepted source reports stay visible as untriaged until model execution is available.
