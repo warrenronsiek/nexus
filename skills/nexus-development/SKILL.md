@@ -72,6 +72,10 @@ tests, reviews, agents, and delivery evidence; use
 motivation, metrics, and artifacts. Those recording features retain caller-owned
 execution and success criteria.
 
+Development and test builds keep source locations in backtraces. Use the Cargo
+profile debug override documented in the architecture-tooling specification when
+a debugging session needs variable information.
+
 Validate the affected behavior and complete Nexus's canonical `./scripts/check.sh`
 gate. Treat structural metrics as evidence for design decisions and model review
 as advisory findings. Report actual validation results, unresolved findings, and
