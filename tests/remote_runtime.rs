@@ -11,6 +11,8 @@
 // @boundary dynamic-json
 #[path = "remote_runtime/frame_relay.rs"]
 mod frame_relay;
+#[path = "remote_runtime/hook_catalog.rs"]
+mod hook_catalog;
 #[path = "remote_runtime/lifecycle_exit.rs"]
 mod lifecycle_exit;
 #[path = "remote_runtime/lifecycle_retry.rs"]

@@ -1,17 +1,21 @@
 // @feature runtime
 // @spec docs/features/runtime.md
+// @feature remote-connectivity
+// @spec docs/features/remote-connectivity.md
 // @boundary unauthenticated-http-connection
 use anyhow::Result;
 use axum::body::Body;
-use axum::Router;
+use axum::{Extension, Router};
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper_util::rt::{TokioIo, TokioTimer};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio_rustls::TlsAcceptor;
 use tower::ServiceExt;
 
 const MAX_HTTP_CONNECTIONS: usize = 128;
@@ -86,6 +90,29 @@ pub(super) async fn serve(listener: TcpListener, router: Router) -> Result<()> {
         router,
         ConnectionAdmission::new(MAX_HTTP_CONNECTIONS),
         HTTP_HEADER_TIMEOUT,
+        Transport::Plain,
+    )
+    .await
+}
+
+#[derive(Clone)]
+pub(super) enum Transport {
+    Plain,
+    Enrollment(TlsAcceptor),
+    Runner(TlsAcceptor),
+}
+
+pub(super) async fn serve_runner_tls(
+    listener: TcpListener,
+    router: Router,
+    transport: Transport,
+) -> Result<()> {
+    serve_with_admission(
+        listener,
+        router,
+        ConnectionAdmission::new(16),
+        HTTP_HEADER_TIMEOUT,
+        transport,
     )
     .await
 }
@@ -95,15 +122,17 @@ async fn serve_with_admission(
     router: Router,
     admission: ConnectionAdmission,
     header_timeout: Duration,
+    transport: Transport,
 ) -> Result<()> {
     loop {
         let reservation = admission.reserve().await;
         let stream = accept(&listener).await;
         let connection = reservation.activate();
         let router = router.clone();
+        let transport = transport.clone();
         tokio::spawn(async move {
             let _connection = connection;
-            serve_connection(stream, router, header_timeout).await;
+            transport.serve(stream, router, header_timeout).await;
         });
     }
 }
@@ -117,7 +146,47 @@ async fn accept(listener: &TcpListener) -> TcpStream {
     }
 }
 
-async fn serve_connection(stream: TcpStream, router: Router, header_timeout: Duration) {
+impl Transport {
+    async fn serve(self, stream: TcpStream, router: Router, header_timeout: Duration) {
+        match self {
+            Self::Plain => serve_connection(stream, router, header_timeout).await,
+            Self::Enrollment(tls) => {
+                Self::serve_tls(tls, stream, router, header_timeout, false).await
+            }
+            Self::Runner(tls) => Self::serve_tls(tls, stream, router, header_timeout, true).await,
+        }
+    }
+
+    async fn serve_tls(
+        tls: TlsAcceptor,
+        stream: TcpStream,
+        mut router: Router,
+        header_timeout: Duration,
+        workload: bool,
+    ) {
+        let Ok(Ok(stream)) = tokio::time::timeout(Duration::from_secs(5), tls.accept(stream)).await
+        else {
+            return;
+        };
+        if workload {
+            let Ok(peer) = crate::runner_identity::RunnerPeer::from_tls(stream.get_ref().1) else {
+                return;
+            };
+            router = router.layer(Extension(peer));
+        }
+        let _ = tokio::time::timeout(
+            Duration::from_secs(10),
+            serve_connection(stream, router, header_timeout),
+        )
+        .await;
+    }
+}
+
+async fn serve_connection(
+    stream: impl AsyncRead + AsyncWrite + Unpin,
+    router: Router,
+    header_timeout: Duration,
+) {
     let service = service_fn(move |request| {
         let router = router.clone();
         async move { router.oneshot(request.map(Body::new)).await }
@@ -150,6 +219,7 @@ mod tests {
             Router::new().route("/", get(|| async { "ready" })),
             admission,
             HTTP_HEADER_TIMEOUT,
+            Transport::Plain,
         ));
 
         let mut stalled = TcpStream::connect(address).await.unwrap();

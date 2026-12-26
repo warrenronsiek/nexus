@@ -147,6 +147,20 @@ trace, and query prompts, tool calls, skills, and outcomes via `nexus traces` or
 the read-only `nexus_traces` MCP tool. The [application traces guide](docs/features/agent-traces.md)
 covers producer credentials, the event contract, and the Koog adapter.
 
+## Automation hooks and runners
+
+Nexus can queue ordered actions from a manual event, a signed webhook, or a
+committed papercut threshold crossing. Preview a manifest with
+`nexus hooks test MANIFEST --input EVENT`. An enabled worker evaluates each
+assignment against its installed capability policy and waits for exact local
+approval. The Hooks view shows how far each action has progressed.
+
+Local workers use SQLite. A shared PostgreSQL controller can assign work to
+explicitly enrolled Nexus installations. Enrollment and worker execution
+require operator setup. See [hook configuration](docs/features/hooks.md),
+[execution policy](docs/features/execution.md), and
+[runner enrollment](docs/features/remote-connectivity.md).
+
 ## Agent feature guides
 
 `nexus setup` installs a [Nexus feature guide](skills/nexus/SKILL.md) and focused

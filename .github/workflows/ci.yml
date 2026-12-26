@@ -74,6 +74,14 @@ jobs:
       - run: cargo test --locked --no-default-features --features postgres --lib transaction::postgres_tests
       - run: cargo test --locked --no-default-features --features postgres --test eval_postgres --test eval_prefix_postgres
       - run: cargo test --locked --no-default-features --features postgres --test work_postgres
+      - run: cargo test --locked --no-default-features --features postgres --test execution_queue --test papercut_hooks
+      - run: cargo test --locked --no-default-features --features postgres --lib runtime::server::webhooks
+      - run: cargo test --locked --no-default-features --features postgres --test runner_admission --test runner_mtls --test runner_transport
+      - name: Verify SQLite daemon polling against the PostgreSQL controller
+        run: |
+          cargo build --locked --bin nexus
+          cp target/debug/nexus "$RUNNER_TEMP/nexus-runner-sqlite"
+          NEXUS_TEST_SQLITE_CLI="$RUNNER_TEMP/nexus-runner-sqlite" cargo test --locked --no-default-features --features postgres --test runner_transport enrolled_daemon_claims_without_spawning_until_local_approval -- --ignored
       - run: cargo test --locked --no-default-features --features postgres --test code_concerns_postgres
       - run: cargo test --locked --no-default-features --features postgres --test delivery_postgres --test audit_lifecycle
 

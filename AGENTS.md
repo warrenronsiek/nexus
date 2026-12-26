@@ -15,6 +15,9 @@ Read the returned specification and entry-point files before editing. The curren
 - `runtime`: CLI, daemon protocol, MCP adapter, and host hook generation.
 - `analyst`: explicit Codex or Claude conflict analysis.
 - `configuration`: layered configuration, validation, and provenance hashing.
+- `execution`: runner-local policy, approvals, durable jobs, and isolated command execution.
+- `hooks`: declarative trigger manifests, action previews, manual submission, and committed papercut thresholds.
+- `remote-connectivity`: runner enrollment, project-scoped machine identities, certificate admission, and revocation.
 - `architecture-tooling`: feature annotations, exploration, architectural lint, and repository validation.
 - `complexity-analysis`: feature-scoped structural metrics, repetition analysis, and regression gates.
 - `audit-registry`: immutable control versions, recorded runs, findings, follow-up, and evidence export.

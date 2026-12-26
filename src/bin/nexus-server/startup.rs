@@ -1,3 +1,5 @@
+// @feature hooks
+// @spec docs/features/hooks.md
 // @feature runtime
 // @feature persistence
 // @feature configuration
@@ -6,11 +8,13 @@
 // @spec docs/features/persistence.md
 // @spec docs/features/configuration.md
 // @spec docs/features/analyst.md
+// @feature remote-connectivity
+// @spec docs/features/remote-connectivity.md
 use super::{sqlite_import, Args, ServerMode};
 use anyhow::{bail, Context, Result};
 use nexus::runtime::server::{
     default_credentials_path, disable_in_process_model_providers, load_or_generate_secret,
-    serve_listener, BrowserConfig, ServerSecret,
+    serve_listener, BrowserConfig, RunnerListeners, ServerSecret, WebhookListener,
 };
 use nexus::{Config, NexusService};
 use std::net::SocketAddr;
@@ -39,6 +43,16 @@ fn export_offline(args: Args) -> Result<()> {
     Ok(())
 }
 
+pub(super) fn database_url(argument: Option<String>) -> Result<String> {
+    let url = argument
+        .or_else(|| std::env::var("NEXUS_DATABASE_URL").ok())
+        .context("NEXUS_DATABASE_URL or --database-url is required")?;
+    if url.trim().is_empty() {
+        bail!("PostgreSQL database URL cannot be empty");
+    }
+    Ok(url)
+}
+
 struct StartupInputs {
     listen: SocketAddr,
     database_url: String,
@@ -53,13 +67,7 @@ struct StartupInputs {
 
 impl StartupInputs {
     fn resolve(args: Args) -> Result<Self> {
-        let database_url = args
-            .database_url
-            .or_else(|| std::env::var("NEXUS_DATABASE_URL").ok())
-            .context("NEXUS_DATABASE_URL or --database-url is required")?;
-        if database_url.trim().is_empty() {
-            bail!("PostgreSQL database URL cannot be empty");
-        }
+        let database_url = database_url(args.database_url)?;
         Ok(Self {
             listen: args.listen,
             database_url,
@@ -82,7 +90,12 @@ impl StartupInputs {
         })
     }
 
-    async fn bind(self) -> Result<PreparedServer> {
+    async fn open_for_serving(self, webhooks: Option<WebhookListener>) -> Result<PreparedServer> {
+        sqlite_import::run(self.import_sqlite.clone(), &self.database_url)?;
+        self.bind(webhooks).await
+    }
+
+    async fn bind(self, webhooks: Option<WebhookListener>) -> Result<PreparedServer> {
         let loaded_secret =
             load_or_generate_secret(self.secret.as_deref(), self.secret_file.as_deref())?;
         if loaded_secret.was_generated() {
@@ -99,7 +112,11 @@ impl StartupInputs {
             );
         }
         let loaded = Config::load(self.config.as_deref(), None)?;
-        let service = Arc::new(NexusService::connect(loaded, &self.database_url)?);
+        let mut service = NexusService::connect(loaded, &self.database_url)?;
+        if let Some(listener) = &webhooks {
+            service.configure_webhook_registrations(listener.registrations());
+        }
+        let service = Arc::new(service);
         let listener = tokio::net::TcpListener::bind(self.listen)
             .await
             .with_context(|| format!("bind Nexus service at {}", self.listen))?;
@@ -110,6 +127,8 @@ impl StartupInputs {
             secret: loaded_secret.verifier(),
             allowed_origins: self.allowed_origins,
             browser,
+            runner: None,
+            webhooks,
         })
     }
 }
@@ -120,19 +139,33 @@ struct PreparedServer {
     secret: ServerSecret,
     allowed_origins: Vec<String>,
     browser: BrowserConfig,
+    runner: Option<RunnerListeners>,
+    webhooks: Option<WebhookListener>,
 }
 
 impl PreparedServer {
     async fn prepare(args: Args) -> Result<Self> {
         configure_provider_access(args.allow_local_providers);
         clear_health_readiness_marker()?;
-        let inputs = StartupInputs::resolve(args)?;
-        sqlite_import::run(inputs.import_sqlite.clone(), &inputs.database_url)?;
-        inputs.bind().await
+        let runner = bind_runners(&args).await?;
+        let webhooks = bind_webhooks(&args).await?;
+        let mut server = StartupInputs::resolve(args)?
+            .open_for_serving(webhooks)
+            .await?;
+        server.runner = runner;
+        Ok(server)
     }
 
     async fn serve(self) -> Result<()> {
         mark_health_ready()?;
+        let runner_service = self.service.clone();
+        let webhook_service = self.service.clone();
+        let runner = self
+            .runner
+            .map(|listener| async move { listener.serve(runner_service).await });
+        let webhooks = self
+            .webhooks
+            .map(|listener| async move { listener.serve(webhook_service).await });
         tokio::select! {
             result = serve_listener(
                 self.listener,
@@ -141,12 +174,47 @@ impl PreparedServer {
                 self.allowed_origins,
                 self.browser,
             ) => result,
+            result = serve_optional(runner) => result,
+            result = serve_optional(webhooks) => result,
             result = termination_signal() => {
                 result?;
                 eprintln!("Nexus service received a termination signal");
                 std::process::exit(0);
             }
         }
+    }
+}
+
+async fn bind_runners(args: &Args) -> Result<Option<RunnerListeners>> {
+    match (
+        args.runner_enrollment_listen,
+        args.runner_workload_listen,
+        &args.runner_tls_dir,
+    ) {
+        (Some(enrollment), Some(workload), Some(directory)) => {
+            RunnerListeners::bind(enrollment, workload, directory)
+                .await
+                .map(Some)
+        }
+        _ => Ok(None),
+    }
+}
+
+async fn bind_webhooks(args: &Args) -> Result<Option<WebhookListener>> {
+    match (args.webhook_listen, &args.webhook_sources_dir) {
+        (Some(address), Some(directory)) => {
+            WebhookListener::bind(address, directory).await.map(Some)
+        }
+        _ => Ok(None),
+    }
+}
+
+async fn serve_optional(
+    listener: Option<impl std::future::Future<Output = Result<()>>>,
+) -> Result<()> {
+    match listener {
+        Some(listener) => listener.await,
+        None => std::future::pending().await,
     }
 }
 

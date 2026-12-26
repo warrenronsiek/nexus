@@ -64,3 +64,18 @@ the path to `/var/lib/nexus/web-credentials.json` in the persistent service volu
 HTTPS origin for reverse-proxy deployment. These values are not agent bearer
 credentials and are excluded from serialized `Config` and its provenance hash.
 Refresh/paging limits retain the existing typed `[ui]` configuration.
+
+The optional `runtime.execution_state_dir` is an absolute path to a private
+runner policy and journal directory. The local SQLite daemon uses it to opt
+into the command worker. The worker also requires an installed, enabled
+execution policy and a compatible isolation profile. See [execution](execution.md).
+Set `runtime.execution_enrollment_dir` to an absolute enrolled identity
+directory to have that worker poll its authenticated controller. This setting
+requires `runtime.execution_state_dir` and a policy bound to the enrolled
+machine. See [remote runner identity](remote-connectivity.md).
+
+The optional `runtime.webhook` table gives a local SQLite daemon its own
+loopback `listen` address and absolute private `sources_dir`. Omit the table
+to keep the signed HTTP listener disabled. This table is for local queue
+operation, so it cannot be combined with `runtime.execution_enrollment_dir`.
+See [signed webhook ingress](hooks.md#dedicated-signed-webhook-ingress).

@@ -1,0 +1,26 @@
+{
+  "ok": true,
+  "subscriptions": [
+    {
+      "id": "dependency-validation",
+      "revision": "4160cb6a109a2db7dac5b798aead886465016dc91943de6ddb00196b718854f88",
+      "enabled": false,
+      "threshold": 10,
+      "cooldown_seconds": 60,
+      "retry_after": null,
+      "actions": [{"capability": "remediate", "project": "application"}]
+    }
+  ],
+  "webhooks": [
+    {
+      "id": "voice-triage",
+      "revision": "2639e87c98ab4a202db13ea111888f797a748d316aa93899dd95909a28147270",
+      "enabled": true,
+      "source": "voice-notes",
+      "endpoint_path": "/v1/hooks/voice-notes",
+      "authentication": "http_message_signatures_ed25519",
+      "actions": [{"capability": "triage", "project": "application"}]
+    }
+  ],
+  "next_after": null
+}

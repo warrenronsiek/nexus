@@ -8,6 +8,8 @@
 // @spec docs/features/agent-traces.md
 // @feature tickets
 // @spec docs/features/tickets.md
+// @feature execution
+// @spec docs/features/execution.md
 use super::DatabaseOperation::{self, EvalSearch, History, Interactive, Lifecycle, Write};
 use crate::analytics::types::AnalyticsCommand;
 use crate::audit::AuditAction;
@@ -42,7 +44,7 @@ impl ServiceRequest {
             Self::Delivery(command) => command.command.database_operation(),
             Self::Audit(command) => command.command.database_operation(),
             Self::Tickets(command) => command.command.database_operation(),
-            Self::Traces(_) => History,
+            Self::Traces(_) | Self::Execution(_) | Self::Runners(_) => History,
             Self::Config | Self::UiPreferences | Self::Analyze(_) | Self::MemoryConsolidate => {
                 return None
             }

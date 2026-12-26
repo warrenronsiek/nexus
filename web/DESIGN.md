@@ -46,6 +46,8 @@ Intentional adaptations of the dealt sheet:
 | --- | --- |
 | Coordination | Which sessions overlapped, and what did Nexus tell each agent? |
 | Work | Where does time go, and how did a selected prompt branch into work? |
+| Runners | Which machines are registered to this project, and what workload contact or operator state was recorded? |
+| Hooks | Which hook deliveries became runs, and what evidence did each action record? |
 | Pull requests | Who shepherds delivery, and which original agents can explain the included changes? |
 | Audits | Which control executions were recorded and what followed each finding? |
 | Evaluations | How did a named agent measure over time, under which definition? |
@@ -78,6 +80,13 @@ The Code map uses a single blue treemap inside Code concerns. Area reflects
 either the additive measurement or the sample count, as labeled in the map.
 Tiles expose exact values on hover and through accessible labels. Selecting a
 tile drills into its scope or opens supporting evidence below the map.
+
+Runners uses a project-scoped registry. Machine name, group, state, and
+last workload contact carry the row. Expand the row for exact identity and
+retained timestamps. Recent contact is an observation, not an assertion of
+reachability. On a phone the last-contact line moves under the identity.
+The workspace navigation icon copies `lucide-static/icons/server.svg`
+from the locked set.
 
 ## Icons
 

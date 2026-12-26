@@ -1,3 +1,5 @@
+// @feature execution
+// @spec docs/features/execution.md
 // @feature tickets
 // @feature persistence
 // @spec docs/features/tickets.md
@@ -53,6 +55,9 @@ fn target_exists(
         TicketLinkTarget::AuditRun { id } => present!(audit_records::table
             .find((project, id))
             .filter(audit_records::kind.eq("run"))),
+        TicketLinkTarget::ExecutionRun { id } => present!(
+            crate::persistence::schema::execution_runs::table.find((project, id.to_string()))
+        ),
         TicketLinkTarget::Eval { id } => present!(eval_records, id),
         TicketLinkTarget::Trace { reference } => trace_exists(connection, project, reference),
         TicketLinkTarget::ExternalIssue { .. } | TicketLinkTarget::ExternalPullRequest { .. } => {

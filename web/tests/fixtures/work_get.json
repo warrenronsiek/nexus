@@ -1,7 +1,7 @@
 {
   "ok": true,
   "response": "detail",
-  "detail": {
+  "record": {
     "summary": {
       "id": "test-id",
       "parent_activity_id": null,

@@ -17,6 +17,10 @@ pub(crate) fn directory_at(path: &Path) -> Result<()> {
             .mode(0o700)
             .create(path)?;
     }
+    check_directory(path)
+}
+
+pub(crate) fn check_directory(path: &Path) -> Result<()> {
     let metadata = std::fs::symlink_metadata(path)?;
     ensure!(
         metadata.is_dir()

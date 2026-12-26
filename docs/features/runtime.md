@@ -50,6 +50,20 @@ policy and explicit analysis keeps the analyst deadline. A successful forwarded
 
 ## What this feature does
 
+The local daemon can poll the automation queue when configured with a private
+`runtime.execution_state_dir`. This work uses an independent worker task and
+the [execution policy and journal](execution.md).
+With `runtime.execution_enrollment_dir` also configured, the worker polls the
+enrolled controller and renews the machine certificate on its own task. Pending
+remote assignments wait for exact local approval. See
+[remote runner identity](remote-connectivity.md).
+
+In local queue mode, a `runtime.webhook` table enables the dedicated
+[loopback signed ingress](hooks.md#dedicated-signed-webhook-ingress) alongside
+the Unix socket. Hook processing and ordinary coordination have independent
+request limits. A failed optional ingress bind leaves Unix requests available.
+The daemon stops admitting webhook work when it shuts down.
+
 Runtime connects agent hosts and people to the coordination core. It provides the command-line interface, a configurable local-or-remote companion client, a local Unix-socket daemon, an authenticated HTTP service, MCP stdio and Streamable HTTP servers, the authenticated read-only `nexus web` browser application, MCP resources, generated hook configuration for Codex, Claude, and Antigravity (`agy`), the agent-memory background scheduler, asynchronous papercut review and SOS triage dispatch, and the `nexus exec -- PROGRAM [ARG ...]` analytics fallback.
 
 ## Why it exists

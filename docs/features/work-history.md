@@ -43,7 +43,10 @@ The hierarchy has one structural parent, with separate membership/dependency,
 retry, delegation, evidence, Git revision, and external links. Descendants inherit
 work-session membership without adopting the host session's lifetime. Shared
 executions retain one activity identity and can join multiple work sessions.
-Internal links resolve within the bound Nexus project. Repositories configured
+Internal links resolve within the bound Nexus project. A caller can record a
+`linked` observation with an `evidence` relationship and a target
+`{"kind":"execution_run","id":"RUN_UUID"}`. The Hooks run detail displays
+project-scoped work subjects that have recorded that link. Repositories configured
 with the same project can share the tree; distinct Nexus projects retain external
 references until a caller explicitly imports evidence into the chosen scope.
 Conflicting parents, timing reports, and correction branches stay explicit.

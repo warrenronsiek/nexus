@@ -1,3 +1,5 @@
+// @feature execution
+// @spec docs/features/execution.md
 // @feature persistence
 // @feature work-history
 // @spec docs/features/persistence.md
@@ -7,7 +9,9 @@ use super::lineage::Lineage;
 use super::rows::ObservationRow;
 use super::timing::project_events;
 use crate::persistence::backend::DbConnection;
-use crate::persistence::schema::{eval_records, work_links, work_observations, work_subjects};
+use crate::persistence::schema::{
+    eval_records, execution_runs, work_links, work_observations, work_subjects,
+};
 use crate::work_history::*;
 use anyhow::Result;
 use diesel::prelude::*;
@@ -56,13 +60,19 @@ fn target_exists(
             .get_result(connection)?,
         );
     }
-    if let WorkReference::Eval { id } = target {
-        return Ok(
+    match target {
+        WorkReference::Eval { id } => {
             diesel::select(diesel::dsl::exists(eval_records::table.find((project, id))))
-                .get_result(connection)?,
-        );
+                .get_result(connection)
+                .map_err(Into::into)
+        }
+        WorkReference::ExecutionRun { id } => diesel::select(diesel::dsl::exists(
+            execution_runs::table.find((project, id.to_string())),
+        ))
+        .get_result(connection)
+        .map_err(Into::into),
+        _ => Ok(true),
     }
-    Ok(true)
 }
 
 /// A project-scoped read retains bounded lineage links only for this operation.

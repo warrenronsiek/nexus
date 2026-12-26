@@ -36,6 +36,8 @@ type Icon
     | Lock
     | Layers
     | Inbox
+    | Server
+    | Workflow
 
 
 view : Icon -> Html msg
@@ -126,3 +128,17 @@ shapes icon =
 
         Inbox ->
             [ Svg.polyline [ A.points "22 12 16 12 14 15 10 15 8 12 2 12" ] [], Svg.path [ A.d "M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" ] [] ]
+
+
+        Server ->
+            [ Svg.rect [ A.x "2", A.y "2", A.width "20", A.height "8", A.rx "2" ] []
+            , Svg.rect [ A.x "2", A.y "14", A.width "20", A.height "8", A.rx "2" ] []
+            , Svg.line [ A.x1 "6", A.x2 "6.01", A.y1 "6", A.y2 "6" ] []
+            , Svg.line [ A.x1 "6", A.x2 "6.01", A.y1 "18", A.y2 "18" ] []
+            ]
+
+        Workflow ->
+            [ Svg.rect [ A.x "3", A.y "3", A.width "6", A.height "6", A.rx "1" ] []
+            , Svg.rect [ A.x "15", A.y "15", A.width "6", A.height "6", A.rx "1" ] []
+            , Svg.path [ A.d "M6 9v5a4 4 0 0 0 4 4h5" ] []
+            ]

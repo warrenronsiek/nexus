@@ -1,6 +1,10 @@
+// @feature hooks
+// @spec docs/features/hooks.md
 // @feature delivery-coordination
 // @spec docs/features/delivery-coordination.md
 // @feature runtime
+// @feature execution
+// @spec docs/features/execution.md
 // @feature agent-memory
 // @spec docs/features/runtime.md
 // @spec docs/features/agent-memory.md
@@ -26,14 +30,25 @@ use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt, BufRea
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::Semaphore;
 
+mod ingress;
+
 const MAX_IN_FLIGHT_LOCAL_CONNECTIONS: usize = 64;
 const LOCAL_REQUEST_READ_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub async fn serve(loaded: LoadedConfig) -> Result<()> {
-    let runtime = start_runtime(loaded).await?;
+    #[cfg(feature = "sqlite")]
+    let execution_config = crate::execution::WorkerSettings::from_config(&loaded.config);
+    let mut runtime = start_runtime(loaded).await?;
+    #[cfg(feature = "sqlite")]
+    let execution_worker = execution_config.map(crate::execution::WorkerSettings::start);
     let memory_scheduler =
         dispatch::PeriodicMaintenance::memory_consolidation(runtime.service.clone());
     let conflict_closure = dispatch::PeriodicMaintenance::conflict_closure(runtime.service.clone());
+    let hook_consumer =
+        dispatch::PeriodicMaintenance::papercut_hook_consumer(runtime.service.clone());
+    let execution_retention =
+        dispatch::PeriodicMaintenance::execution_log_retention(runtime.service.clone());
+    let execution_expiry = dispatch::PeriodicMaintenance::execution_expiry(runtime.service.clone());
     let model_work = dispatch::ModelWorkScheduler::start(runtime.service.clone());
     let delivery_watcher =
         crate::runtime::delivery_watch::DeliveryWatcher::start(runtime.service.clone());
@@ -45,10 +60,18 @@ pub async fn serve(loaded: LoadedConfig) -> Result<()> {
         runtime.control.clone(),
     )
     .await;
+    runtime.stop_ingress();
     drop(memory_scheduler);
     drop(conflict_closure);
+    drop(hook_consumer);
+    drop(execution_retention);
+    drop(execution_expiry);
     drop(model_work);
     drop(delivery_watcher);
+    #[cfg(feature = "sqlite")]
+    if let Some(worker) = execution_worker {
+        worker.stop().await;
+    }
     while Arc::strong_count(&runtime.service) > 1 {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
@@ -59,13 +82,23 @@ struct DaemonRuntime {
     socket_path: std::path::PathBuf,
     _lock: std::fs::File,
     listener: UnixListener,
+    ingress: Option<tokio::task::JoinHandle<()>>,
     service: Arc<NexusService>,
     reconcile_seconds: u64,
     control: DaemonControl,
 }
 
+impl DaemonRuntime {
+    fn stop_ingress(&mut self) {
+        if let Some(task) = self.ingress.take() {
+            task.abort();
+        }
+    }
+}
+
 impl Drop for DaemonRuntime {
     fn drop(&mut self) {
+        self.stop_ingress();
         let _ = std::fs::remove_file(&self.socket_path);
     }
 }
@@ -82,13 +115,12 @@ async fn start_runtime(loaded: LoadedConfig) -> Result<DaemonRuntime> {
     }
     // Publish the socket only after migrations and service setup have finished.
     // Clients must not spend their lifecycle budget waiting on initialization.
-    let service = Arc::new(NexusService::new(loaded)?);
-    let listener = UnixListener::bind(&socket_path)
-        .with_context(|| format!("bind {}", socket_path.display()))?;
+    let (service, listener, ingress) = ingress::start_listeners(loaded, &socket_path).await?;
     Ok(DaemonRuntime {
         socket_path,
         _lock: lock,
         listener,
+        ingress,
         service,
         reconcile_seconds,
         control,

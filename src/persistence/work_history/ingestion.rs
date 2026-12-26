@@ -291,17 +291,7 @@ pub(super) fn index(connection: &mut DbConnection, row: &ObservationRow) -> Resu
         .execute(connection)?;
     index_host_origin(connection, row, &observation)?;
     for (relation, target) in input.body.references() {
-        let (target_scope, target_id) = match &target {
-            WorkReference::Session { id } => ("session", id.clone()),
-            WorkReference::Activity { id } => ("activity", id.clone()),
-            WorkReference::Eval { id } => ("eval", id.clone()),
-            WorkReference::Revision {
-                repository, commit, ..
-            } => ("revision", format!("{repository}@{commit}")),
-            WorkReference::External { provider, id, .. } => {
-                ("external", format!("{provider}:{id}"))
-            }
-        };
+        let (target_scope, target_id) = reference_index_key(&target);
         let link = LinkRow {
             project_id: row.project_id.clone(),
             event_id: input.id.clone(),
@@ -367,6 +357,19 @@ fn source_window_time(
         ))
         .select(work_observations::occurred_at)
         .first(connection)?)
+}
+
+fn reference_index_key(target: &WorkReference) -> (&'static str, String) {
+    match target {
+        WorkReference::Session { id } => ("session", id.clone()),
+        WorkReference::Activity { id } => ("activity", id.clone()),
+        WorkReference::Eval { id } => ("eval", id.clone()),
+        WorkReference::ExecutionRun { id } => ("execution_run", id.to_string()),
+        WorkReference::Revision {
+            repository, commit, ..
+        } => ("revision", format!("{repository}@{commit}")),
+        WorkReference::External { provider, id, .. } => ("external", format!("{provider}:{id}")),
+    }
 }
 
 fn index_host_origin(

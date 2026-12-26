@@ -12,6 +12,9 @@ use std::io::Read;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
+mod runtime_settings;
+pub use runtime_settings::RuntimeConfig;
+
 mod project;
 pub(crate) use project::canonical_project_name;
 use project::{drop_local_project_name, name_repository_binding, project_config_path};
@@ -142,7 +145,9 @@ pub struct MemoryConfig {
     pub context_max_bytes: usize,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(
+    Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, schemars::JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum ModelProvider {
     Codex,
@@ -173,13 +178,6 @@ pub struct ModelConfig {
 #[serde(default, deny_unknown_fields)]
 pub struct StorageConfig {
     pub database_path: PathBuf,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct RuntimeConfig {
-    pub socket_path: PathBuf,
-    pub lock_path: PathBuf,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -298,16 +296,6 @@ impl Default for StorageConfig {
     }
 }
 
-impl Default for RuntimeConfig {
-    fn default() -> Self {
-        let state = default_state_dir();
-        Self {
-            socket_path: state.join("nexus.sock"),
-            lock_path: state.join("nexus.lock"),
-        }
-    }
-}
-
 impl Default for UiConfig {
     fn default() -> Self {
         Self {
@@ -398,6 +386,7 @@ impl Config {
         self.validate_models()?;
         self.memory.validate()?;
         self.client.validate()?;
+        self.runtime.validate()?;
         validate_positive_bounded(
             "ui.refresh_interval_ms",
             self.ui.refresh_interval_ms,
@@ -523,6 +512,10 @@ fn merge_file(base: &mut toml::Value, path: &Path) -> Result<toml::Value> {
 }
 
 fn read_config_file(path: &Path) -> Result<String> {
+    read_bounded_config_file(path, MAX_CONFIG_FILE_BYTES)
+}
+
+pub(crate) fn read_bounded_config_file(path: &Path, limit: usize) -> Result<String> {
     let mut file = std::fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NONBLOCK)
@@ -537,20 +530,20 @@ fn read_config_file(path: &Path) -> Result<String> {
             path.display()
         );
     }
-    if metadata.len() > MAX_CONFIG_FILE_BYTES as u64 {
+    if metadata.len() > limit as u64 {
         bail!(
-            "configuration file {} exceeds the {MAX_CONFIG_FILE_BYTES}-byte limit",
+            "configuration file {} exceeds the {limit}-byte limit",
             path.display()
         );
     }
     let mut bytes = Vec::with_capacity(metadata.len() as usize);
     file.by_ref()
-        .take((MAX_CONFIG_FILE_BYTES + 1) as u64)
+        .take(limit as u64 + 1)
         .read_to_end(&mut bytes)
         .with_context(|| format!("read {}", path.display()))?;
-    if bytes.len() > MAX_CONFIG_FILE_BYTES {
+    if bytes.len() > limit {
         bail!(
-            "configuration file {} exceeds the {MAX_CONFIG_FILE_BYTES}-byte limit",
+            "configuration file {} exceeds the {limit}-byte limit",
             path.display()
         );
     }

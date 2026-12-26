@@ -6,6 +6,8 @@
 # @spec docs/features/configuration.md
 # @spec docs/features/agent-memory.md
 # @spec docs/features/runtime.md
+# @feature hooks
+# @spec docs/features/hooks.md
 schema_version = 1
 
 # The default companion CLI and stdio MCP process use the local Unix-socket
@@ -94,3 +96,10 @@ reasoning_effort = "xhigh"
 # [runtime]
 # socket_path = "/absolute/path/to/nexus.sock"
 # lock_path = "/absolute/path/to/nexus.lock"
+# execution_state_dir = "/absolute/path/to/private/runner-state"
+# execution_enrollment_dir = "/absolute/path/to/private/enrolled-identity"
+# To receive signed webhooks with the local SQLite queue, configure a separate
+# loopback listener and an operator-owned private source directory.
+# [runtime.webhook]
+# listen = "127.0.0.1:47931"
+# sources_dir = "/absolute/path/to/private/webhook-sources"

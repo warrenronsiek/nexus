@@ -12,20 +12,22 @@ import { expect, it, vi } from "vitest";
 import { Elm } from "virtual:nexus-elm";
 import { renderChart } from "../src/charts";
 import { checkTicketNavigation, ticketReaders } from "./ticket-fixture";
+import { checkHookNavigation } from "./hook-fixture";
 
-interface RequestBody { project_id?: string; username?: string; password?: string; query?: { kind: string; include_payload?: boolean; event_id?: string; range?: string; work_session_id?: string; agent?: string; run_id?: string; scope?: string; target?: {kind: string; id?: string; subject?: {scope: string; id: string}}; session_id?: string; subject?: {kind: string; id: string}; filter?: { kind?: string; bucket?: string; group_by?: string; measure?: { kind: string } } } }
+interface RequestBody { project_id?: string; username?: string; password?: string; query?: { kind: string; after?: string; include_payload?: boolean; event_id?: string; range?: string; work_session_id?: string; agent?: string; run_id?: string; attempt_id?: string; scope?: string; target?: {kind: string; id?: string; subject?: {scope: string; id: string}}; session_id?: string; subject?: {kind: string; id: string}; filter?: { kind?: string; bucket?: string; group_by?: string; measure?: { kind: string } } } }
 const requests: { url: string; body: RequestBody; timeout: number }[] = [];
 const completions: string[] = [];
 const failedReadKinds = new Set<string>();
 let configuredInterval = 30000;
 let browserTraceContent = false;
+let browserExecutionContent = false;
 let remoteViewer: { default_project_id: string; global_project_reads: false } | null = null;
 function fixture(name: string): string {
   return readFileSync(new NodeUrl(`./fixtures/${name}.json`, import.meta.url), "utf8");
 }
 function response(url: string, body: RequestBody): string {
   if (url.endsWith("/session")) return '{"authenticated":false}';
-  if (url.endsWith("/login")) return JSON.stringify({ authenticated: body.username === "observer" && body.password === "fixture-password", username: "observer", trace_browser_content: browserTraceContent, ...remoteViewer });
+  if (url.endsWith("/login")) return JSON.stringify({ authenticated: body.username === "observer" && body.password === "fixture-password", username: "observer", trace_browser_content: browserTraceContent, execution_browser_content: browserExecutionContent, ...remoteViewer });
   if (url.endsWith("/logout")) return '{"authenticated":false}';
   return readFixture(body);
 }
@@ -34,6 +36,7 @@ const deliveryDetails: Readonly<Record<string, string>> = { contribution: "deliv
 const deliveryLists: Readonly<Record<string, string>> = { rollout: "delivery_rollouts", remediation: "delivery_remediations" };
 const fixtureReaders: Readonly<Record<string, (query: ReadQuery) => string>> = {
   coordination: coordinationFixture,
+  runner_inventory: query => fixture(query.after ? "runner_inventory_next" : "runner_inventory"),
   coordination_summary: () => fixture("coordination"),
   skill_usage: () => fixture("usage"),
   trace_status: () => JSON.stringify({ ok: true, pending_batches: 1, scopes: [{ application_id: "dispatch", environment: "production", agent_id: "mail-ingest" }] }),
@@ -237,9 +240,9 @@ function assertReadOnly(): void {
 
 async function inspectNavigation(): Promise<HTMLButtonElement> {
   const links = [...document.querySelectorAll<HTMLAnchorElement>("nav[aria-label='Workspace'] a")];
-  expect(links).toHaveLength(13);
-  expect(links.every(link => link.querySelector("svg[aria-hidden='true'] path"))).toBe(true);
-  expect(links.map(link => link.textContent)).toEqual(["Coordination", "Work history", "Tickets", "Pull requests", "Audits", "Evaluations", "Tool intelligence", "Skills", "Application traces", "Code concerns", "Papercuts", "SOS", "Agent memory"]);
+  expect(links).toHaveLength(15);
+  expect(links.every(link => (link.querySelector("svg[aria-hidden='true']")?.childElementCount ?? 0) > 0)).toBe(true);
+  expect(links.map(link => link.textContent)).toEqual(["Coordination", "Work history", "Tickets", "Hooks", "Runners", "Pull requests", "Audits", "Evaluations", "Tool intelligence", "Skills", "Application traces", "Code concerns", "Papercuts", "SOS", "Agent memory"]);
   expect(links.find(link => link.getAttribute("aria-current") === "page")?.textContent).toBe("Coordination");
   const menu = document.querySelector<HTMLButtonElement>("button[aria-controls='workspace-navigation']")!;
   expect(menu).not.toBeNull();
@@ -394,7 +397,7 @@ it("discovers PR shepherds and reads rollout evidence without exposing delivery 
   vi.unstubAllGlobals();
 });
 
-it("runs the actual Elm login, thirteen destinations, pickers, inline evidence and exact eval values through read-only HTTP", async () => {
+it("runs the actual Elm login, navigation, pickers, inline evidence and exact eval values through read-only HTTP", async () => {
   window.history.replaceState(null, "", "/ui/coordination");
   await loginProgram();
   const menu = await inspectNavigation();
@@ -411,6 +414,41 @@ it("runs the actual Elm login, thirteen destinations, pickers, inline evidence a
   expect(requests.at(-1)?.url).toBe("/ui/api/logout");
   expect(requests.at(-1)?.timeout).toBe(20000);
   vi.unstubAllGlobals();
+});
+
+it("reads project-scoped runner inventory with an expandable identity and a cursor", async () => {
+  window.history.replaceState(null, "", "/ui/runners?project=fixture-project");
+  await loginProgram();
+  await content("Integration runner");
+  await content("Draining");
+  expect(requests.findLast(request => request.body.query?.kind === "runner_inventory")?.body.project_id)
+    .toBe("fixture-project");
+  const row = document.querySelector<HTMLDetailsElement>(".runner-list details")!;
+  expect(row.textContent).toContain("Active attempt in this project");
+  expect(row.textContent).toContain("verify-dependencies");
+  expect(row.textContent).toContain("Policy revision");
+  expect(row.querySelector("a[href*='runner_id=']")?.getAttribute("href"))
+    .toContain("project=fixture-project&runner_id=1a08944b-1678-461e-a1be-7c225e1b2322");
+  expect(row.open).toBe(false);
+  row.querySelector("summary")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  expect(row.open).toBe(true);
+  expect(row.querySelector("code")?.textContent).toBe("1a08944b-1678-461e-a1be-7c225e1b2322");
+  document.querySelector<HTMLButtonElement>(".pagination button")!.click();
+  await content("Build queue worker");
+  expect(requests.findLast(request => request.body.query?.kind === "runner_inventory")?.body.query?.after)
+    .toBe("1a08944b-1678-461e-a1be-7c225e1b2322");
+  expect(document.querySelector(".runner-list")?.querySelector("button,input")).toBeNull();
+  await signOutOfFixture();
+});
+
+it("opens hook receipts and opted-in attempt logs from the project history", async () => {
+  window.history.replaceState(null, "", "/ui/hooks?project=fixture-project");
+  browserExecutionContent = true;
+  try {
+    await checkHookNavigation({ loginProgram, input, content, assertReadOnly, signOutOfFixture, requests });
+  } finally {
+    browserExecutionContent = false;
+  }
 });
 
 it("finds old ticket entries, opens their history, and follows audit backlinks", () =>

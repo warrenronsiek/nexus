@@ -24,6 +24,12 @@
 // @spec docs/features/agent-traces.md
 // @feature tickets
 // @spec docs/features/tickets.md
+// @feature execution
+// @spec docs/features/execution.md
+// @feature hooks
+// @spec docs/features/hooks.md
+// @feature remote-connectivity
+// @spec docs/features/remote-connectivity.md
 // @entrypoint main
 // @boundary cli-and-json
 #[path = "main/audit/mod.rs"]
@@ -34,12 +40,18 @@ mod concerns_cli;
 mod delivery_cli;
 #[path = "main/evals.rs"]
 mod evals_cli;
+#[path = "main/execution.rs"]
+mod execution_cli;
 #[path = "main/history_client.rs"]
 mod history_client;
 #[path = "main/history_transfer.rs"]
 mod history_transfer;
+#[path = "main/hooks.rs"]
+mod hooks_cli;
 #[path = "main/operator.rs"]
 mod operator_cli;
+#[path = "main/runner.rs"]
+mod runner_cli;
 #[path = "main/sos.rs"]
 mod sos_cli;
 #[path = "main/tickets.rs"]
@@ -122,6 +134,15 @@ enum Command {
     HookAgy,
     /// Execute a script while recording one privacy-limited usage observation.
     Exec(work_cli::ExecArgs),
+    /// Inspect local execution capability manifests offline.
+    #[command(subcommand)]
+    Execution(execution_cli::ExecutionCommand),
+    /// Inspect and preview hook manifests offline.
+    #[command(subcommand)]
+    Hooks(hooks_cli::HookCommand),
+    /// Prepare and manage this Nexus installation's runner identity.
+    #[command(subcommand)]
+    Runner(runner_cli::RunnerCommand),
     /// Show service status and projection counts.
     Status,
     /// Show recent events.
@@ -355,19 +376,9 @@ impl CliInvocation {
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    let cli = Cli::parse();
-    match &cli.command {
-        Command::UpdateResume { snapshot } => {
-            nexus::runtime::daemon_control::resume(snapshot).await
-        }
-        Command::HookAgy => {
-            hooks::agy_hook(cli.config.as_deref()).await;
-            Ok(())
-        }
-        Command::Traces(traces_cli::TraceCliCommand::Schema) => traces_cli::print_schema(),
-        Command::Tickets(tickets_cli::TicketCliCommand::Schema) => tickets_cli::print_schema(),
-        _ => run_configured(CliInvocation::resolve(cli)?).await,
-    }
+    #[cfg(target_os = "linux")]
+    execution_cli::maybe_run_provider_bridge().await?;
+    operator_cli::entry(Cli::parse()).await
 }
 
 async fn run_configured(invocation: CliInvocation) -> Result<()> {
@@ -402,6 +413,11 @@ async fn run_configured(invocation: CliInvocation) -> Result<()> {
         }
         command => operator_cli::run(command, &root, &loaded, explicit_config.as_deref()).await,
     }
+}
+
+fn print_json(value: impl serde::Serialize) -> Result<()> {
+    println!("{}", serde_json::to_string_pretty(&value)?);
+    Ok(())
 }
 
 async fn run_local_daemon(loaded: LoadedConfig) -> Result<()> {

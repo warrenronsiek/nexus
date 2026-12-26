@@ -72,6 +72,33 @@ installs the schema for both backends. Portable snapshot format 11 carries the
 ticket tables and rebuilds ticket-only project catalog entries on import.
 Earlier supported formats remain readable. See [tickets](tickets.md).
 
+Migration V34 adds project-scoped execution runs, ordered jobs, and fenced
+attempts to both backends. Portable snapshot format 12 carries them in
+dependency order, with policy and runner authority stored separately from
+the database. See [execution](execution.md).
+
+Migration V35 adds immutable papercut hook revisions, project subscriptions
+with consumer cursors, and firing receipts bound to the source event and run.
+Portable snapshot format 13 transfers these tables. Older supported formats
+remain readable. See [hooks](hooks.md).
+
+Migration V36 adds the controller-local runner identity registry. Portable
+application snapshots exclude the registry and require an import target without
+runner identity state. Machines enroll with the destination controller. See
+[remote runner identity](remote-connectivity.md). Migration V51 adds bounded capability
+observations to enrolled runner project rows. Those observations follow the
+controller registry lifetime and remain outside portable application snapshots.
+
+V52 appends ordered execution transition metadata in the same transaction as
+the queue update. Portable format 21 preserves that timeline. V53 stores
+enrolled machine or registered group selectors with the run receipt, and
+format 22 carries those selectors. Older portable formats import with no
+selector. V54 clears inputs from terminal jobs during upgrade. Imports also
+clear historical terminal inputs before committing. Portable format 23 adds
+typed execution-run links from Work History and tickets through their
+existing observation and link tables. V55 indexes project and machine attempt
+history without changing the portable format.
+
 `liveness.rs` owns shared typed predicates for recent sessions and live unresolved
 conflicts. Counts, active lists, and dashboard records apply those predicates
 before database windows, without mutating historical statuses or resolutions.
@@ -124,8 +151,8 @@ records the migration and accepts an already-valid index.
 
 The SQLite-only `nexus-sqlite-export` helper first uses SQLite's online-backup API with a read-only source connection. Compose runs that backup in a network-isolated one-shot container and stores it in a private named volume, so the main unprivileged container never needs permission to read an owner-only host database. Pending migrations run against a second private backup, never against the original database or its staged copy. Before any application rows are exported, that backup's complete migration history must match this binary's embedded SQLite versions, names, checksums, and deployed statuses. Older supported databases become current on the private backup; a missing, divergent, unknown, or newer migration is rejected so a future table cannot be silently omitted by an older exporter.
 
-The CLI transfer uses a version-ten newline-delimited JSON record stream and
-continues to read versions two through nine. Version ten adds [application trace](agent-traces.md)
+The CLI transfer uses a version-13 newline-delimited JSON record stream and
+continues to read versions two through twelve. Version ten added [application trace](agent-traces.md)
 receipts, immutable events, and retained payloads. Import rebuilds invocation
 facts from source events. Payload expiry applies to the active database.
 Earlier snapshots can still contain payloads retained at export time. A header fixes the format,
@@ -301,3 +328,18 @@ projection, and source history is never deleted.
 Whole-root member sampling uses ordered distinct identity seeks with a remaining
 capacity limit, retaining the covering membership index and avoiding exhaustive
 count aggregation for roots beyond the overview window.
+
+Execution migration V40 records a durable project-scoped cancellation intent
+against the run. Portable stream version 14 includes the intent after its run;
+older streams remain readable. Attempt completion and unstarted job
+cancellation remain fenced and transactional.
+
+Execution migration V41 stores bounded log chunks separately from typed
+completion receipts. Log expiry and cleanup apply to the raw content only.
+Portable stream version 15 carries the typed receipt and excludes the raw
+logs. Earlier versions remain readable.
+
+V42 pins result bindings with waiting execution jobs and records safe binding
+failure codes. The predecessor's completion transaction commits the resolved
+inputs and follower state together. Portable snapshot version 16 preserves
+the waiting bindings and failure codes.

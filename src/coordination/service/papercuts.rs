@@ -1,3 +1,5 @@
+// @feature hooks
+// @spec docs/features/hooks.md
 // @feature papercuts
 // @feature coordination
 // @feature analyst
@@ -60,6 +62,12 @@ struct CompletedPapercutReview {
 }
 
 impl NexusService {
+    pub(crate) fn consume_papercut_hooks(&self) -> anyhow::Result<usize> {
+        self.store
+            .acquire(super::DatabaseOperation::Maintenance)?
+            .consume_papercut_hook_batch(chrono::Utc::now())
+    }
+
     fn papercuts_result(
         &self,
         command: PapercutCommand,

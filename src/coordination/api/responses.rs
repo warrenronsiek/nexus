@@ -1,3 +1,5 @@
+// @feature remote-connectivity
+// @spec docs/features/remote-connectivity.md
 // @feature audit-registry
 // @spec docs/features/audit-registry.md
 // @feature delivery-coordination
@@ -55,6 +57,8 @@ pub enum ServiceResponse {
     SessionTimeline(SessionTimelineResponse),
     SessionIndex(SessionIndexResponse),
     Traces(Box<TraceReadResponse>),
+    Runners(RunnerInventoryResponse),
+    Execution(Box<super::ExecutionReadResponse>),
     Resolved(ResolvedResponse),
     Released(ReleasedResponse),
     Analysis(AnalysisResponse),
@@ -86,6 +90,13 @@ pub enum ServiceResponse {
     Analytics(crate::analytics::types::AnalyticsResponse),
     Config(Box<ConfigResponse>),
     Error(ErrorResponse),
+}
+
+#[derive(Debug, Serialize)]
+pub struct RunnerInventoryResponse {
+    pub ok: bool,
+    #[serde(flatten)]
+    pub page: crate::runner_identity::RunnerInventory,
 }
 
 impl ServiceResponse {

@@ -28,6 +28,8 @@ import Json.Encode as E
 import State
 import Task
 import Time
+import Runners
+import HookRuns
 import Tickets
 import Traces
 import Url exposing (Url)
@@ -46,6 +48,8 @@ type Screen
     = Coordination
     | Work
     | Tickets
+    | Runners
+    | Hooks
     | PullRequests
     | Audits
     | Evals
@@ -63,7 +67,7 @@ type alias Query =
 
 
 type alias ViewerSession =
-    { authenticated : Bool, username : String, defaultProjectId : Maybe String, globalProjectReads : Bool, traceBrowserContent : Bool }
+    { authenticated : Bool, username : String, defaultProjectId : Maybe String, globalProjectReads : Bool, traceBrowserContent : Bool, executionBrowserContent : Bool }
 
 
 {-| Inline expansions load their evidence on demand and keep it while open. -}
@@ -81,7 +85,7 @@ type TimeRange
 
 
 type alias Route =
-    { screen : Screen, project : Maybe String, focus : Maybe String, mode : String, record : Maybe String, audit : Audit.Scope, ticket : Tickets.Scope, traceScope : Traces.Scope, range : TimeRange, detail : Maybe Query, call : Maybe String }
+    { screen : Screen, project : Maybe String, focus : Maybe String, mode : String, record : Maybe String, audit : Audit.Scope, ticket : Tickets.Scope, traceScope : Traces.Scope, hookScope : HookRuns.Scope, range : TimeRange, detail : Maybe Query, call : Maybe String }
 
 
 type alias Model =
@@ -108,7 +112,9 @@ type alias Model =
     , ticketScope : Tickets.Scope
     , ticketFilters : Tickets.Scope
     , traceScope : Traces.Scope
+    , hookScope : HookRuns.Scope
     , traceBrowserContent : Bool
+    , executionBrowserContent : Bool
     , details : Dict String Detail
     , expanded : Dict String ()
     , query : Query
@@ -138,6 +144,7 @@ type Msg
     | ChangeFocus String
     | ChangeRange String
     | ChangeTraceScope Traces.ScopeField String
+    | ChangeHookScope HookRuns.Scope
     | ToggleTraceContent
     | Navigate Query
     | Back
@@ -181,7 +188,7 @@ init _ url key =
     let
         wanted = route url
     in
-    ( { key = key, screen = wanted.screen, authenticated = Nothing, username = "", password = "", loginError = Nothing, project = wanted.project, defaultProjectId = Nothing, globalProjectReads = True, projects = [], projectsError = Nothing, focus = wanted.focus, record = wanted.record, data = State.empty, polling = State.empty, supplemental = Dict.empty, timeline = State.empty, deliveryOverlap = State.empty, auditFilters = wanted.audit.filters, auditScope = wanted.audit, ticketScope = wanted.ticket, ticketFilters = wanted.ticket, traceScope = wanted.traceScope, traceBrowserContent = False, details = Dict.empty, expanded = Dict.empty, query = routeQuery wanted, trail = if wanted.detail /= Nothing then [ primary wanted.screen wanted.focus ] else [], selected = wanted.call, zoom = 1, mode = wanted.mode, durationMode = "average", evalScope = Evals.empty, range = wanted.range, navigationOpen = False }
+    ( { key = key, screen = wanted.screen, authenticated = Nothing, username = "", password = "", loginError = Nothing, project = wanted.project, defaultProjectId = Nothing, globalProjectReads = True, projects = [], projectsError = Nothing, focus = wanted.focus, record = wanted.record, data = State.empty, polling = State.empty, supplemental = Dict.empty, timeline = State.empty, deliveryOverlap = State.empty, auditFilters = wanted.audit.filters, auditScope = wanted.audit, ticketScope = wanted.ticket, ticketFilters = wanted.ticket, traceScope = wanted.traceScope, hookScope = wanted.hookScope, traceBrowserContent = False, executionBrowserContent = False, details = Dict.empty, expanded = Dict.empty, query = routeQuery wanted, trail = if wanted.detail /= Nothing then [ primary wanted.screen wanted.focus ] else [], selected = wanted.call, zoom = 1, mode = wanted.mode, durationMode = "average", evalScope = Evals.empty, range = wanted.range, navigationOpen = False }
     , http "GET" "session" Http.emptyBody Session
     )
 
@@ -192,7 +199,7 @@ init _ url key =
 
 screens : List Screen
 screens =
-    [ Coordination, Work, Tickets, PullRequests, Audits, Evals, Tools, Skills, ApplicationTraces, Concerns, Papercuts, Sos, Memory ]
+    [ Coordination, Work, Tickets, Hooks, Runners, PullRequests, Audits, Evals, Tools, Skills, ApplicationTraces, Concerns, Papercuts, Sos, Memory ]
 
 
 slug : Screen -> String
@@ -201,6 +208,8 @@ slug screen =
         Coordination -> "coordination"
         Work -> "work"
         Tickets -> "tickets"
+        Runners -> "runners"
+        Hooks -> "hooks"
         PullRequests -> "pull-requests"
         Audits -> "audits"
         Evals -> "evals"
@@ -219,6 +228,8 @@ title screen =
         Coordination -> "Coordination"
         Work -> "Work history"
         Tickets -> "Tickets"
+        Runners -> "Runners"
+        Hooks -> "Hooks"
         PullRequests -> "Pull requests"
         Audits -> "Audits"
         Evals -> "Evaluations"
@@ -237,6 +248,8 @@ intro screen =
         Coordination -> "Which sessions overlapped, and what Nexus told each agent about it."
         Work -> "Where time goes, and how each human prompt branched into work."
         Tickets -> "Find requests, plans, and the evidence of what happened."
+        Runners -> "Inspect runner enrollment, control state, and workload contact."
+        Hooks -> "Inspect hook receipts, ordered actions, and execution evidence."
         PullRequests -> "Who is shepherding delivery, and who can explain each original change."
         Audits -> "Inspect recorded control executions, findings, and follow-up evidence."
         Evals -> "How each agent measured over time, under which definition."
@@ -258,6 +271,7 @@ focusParam screen =
         Evals -> Just "set"
         PullRequests -> Just "record"
         Audits -> Just "run"
+        Hooks -> Just "run"
         Tickets -> Just "ticket"
         Concerns -> Just "concern"
         Papercuts -> Just "papercut"
@@ -279,7 +293,7 @@ route url =
         screen = List.filter (\candidate -> String.endsWith ("/" ++ slug candidate) url.path) screens |> List.head |> Maybe.withDefault Coordination
         params = url.query |> Maybe.map parameters |> Maybe.withDefault Dict.empty
     in
-    { screen = screen, project = Dict.get "project" params, focus = focusParam screen |> Maybe.andThen (\key -> Dict.get key params), mode = if List.member screen [ PullRequests, Concerns ] then Dict.get "view" params |> Maybe.withDefault "" else "", record = recordParam screen |> Maybe.andThen (\key -> Dict.get key params), audit = Audit.parseScope params, ticket = Tickets.parseScope params, traceScope = Traces.parseScope params, range = Dict.get "range" params |> Maybe.withDefault "" |> parseRange, detail = if screen == Concerns then Dict.get "detail" params |> Maybe.andThen decodeDrill else Nothing, call = if screen == Work then Dict.get "call" params else Nothing }
+    { screen = screen, project = Dict.get "project" params, focus = focusParam screen |> Maybe.andThen (\key -> Dict.get key params), mode = if List.member screen [ PullRequests, Concerns, Hooks ] then Dict.get "view" params |> Maybe.withDefault "" else "", record = recordParam screen |> Maybe.andThen (\key -> Dict.get key params), audit = Audit.parseScope params, ticket = Tickets.parseScope params, traceScope = Traces.parseScope params, hookScope = HookRuns.scope params, range = Dict.get "range" params |> Maybe.withDefault "" |> parseRange, detail = if screen == Concerns then Dict.get "detail" params |> Maybe.andThen decodeDrill else Nothing, call = if screen == Work then Dict.get "call" params else Nothing }
 
 
 decodeDrill : String -> Maybe Query
@@ -320,10 +334,11 @@ routeLocation wanted =
         record = Maybe.map2 Tuple.pair (recordParam wanted.screen) wanted.record |> Maybe.map List.singleton |> Maybe.withDefault []
         extra = drill ++ call ++ record ++
             (if rangeScreen wanted.screen && wanted.range /= Week then [ ( "range", Tuple.first (rangeOption wanted.range) ) ] else [])
-                ++ (if List.member wanted.screen [ PullRequests, Concerns ] && wanted.mode /= "" then [ ( "view", wanted.mode ) ] else [])
+                ++ (if List.member wanted.screen [ PullRequests, Concerns, Hooks ] && wanted.mode /= "" then [ ( "view", wanted.mode ) ] else [])
                 ++ (if wanted.screen == Audits then Audit.routeFields wanted.audit else [])
                 ++ (if wanted.screen == Tickets then Tickets.fields wanted.ticket else [])
                 ++ (if wanted.screen == ApplicationTraces then Traces.fields wanted.traceScope else [])
+                ++ (if wanted.screen == Hooks then HookRuns.fields wanted.hookScope else [])
     in
     screenLocation wanted.screen wanted.project wanted.focus extra
 
@@ -376,6 +391,11 @@ primary screen focus =
         Coordination -> query "coordination_summary"
         Work -> focused "work_dashboard" "work_session_id"
         Tickets -> Tickets.query focus Tickets.empty
+        Runners -> query "runner_inventory"
+        Hooks ->
+            focus
+                |> Maybe.map (\id -> Query "execution_run" [ ( "run_id", E.string id ), ( "include_output", E.bool True ) ])
+                |> Maybe.withDefault (query "execution_runs")
         PullRequests -> deliveryQuery focus
         Audits -> query "audit_list"
         Evals -> focused "eval_dashboard" "agent"
@@ -434,13 +454,19 @@ primaryRouteQuery wanted =
         ( ApplicationTraces, _ ) ->
             Traces.query wanted.traceScope
 
+        ( Hooks, Nothing ) ->
+            if wanted.mode == "definitions" then
+                query "hook_subscriptions"
+            else
+                Query "execution_runs" [ ( "filter", HookRuns.filter wanted.hookScope ) ]
+
         _ ->
             primary wanted.screen wanted.focus
 
 
 currentRoute : Model -> Route
 currentRoute model =
-    { screen = model.screen, project = model.project, focus = model.focus, record = model.record, mode = model.mode, audit = model.auditScope, ticket = model.ticketScope, traceScope = model.traceScope, range = model.range, detail = if model.screen == Concerns && not (List.isEmpty model.trail) then Just model.query else Nothing, call = if model.screen == Work then model.selected else Nothing }
+    { screen = model.screen, project = model.project, focus = model.focus, record = model.record, mode = model.mode, audit = model.auditScope, ticket = model.ticketScope, traceScope = model.traceScope, hookScope = model.hookScope, range = model.range, detail = if model.screen == Concerns && not (List.isEmpty model.trail) then Just model.query else Nothing, call = if model.screen == Work then model.selected else Nothing }
 
 
 {-| Companion reads that complete a screen: its picker index, focused evidence, or health. -}
@@ -595,6 +621,7 @@ reset wanted model =
             , ticketScope = wanted.ticket
             , ticketFilters = wanted.ticket
             , traceScope = wanted.traceScope
+            , hookScope = wanted.hookScope
             , details = if sameScreen then model.details else Dict.empty
             , expanded = if sameScreen then model.expanded else Dict.empty
             , trail = if wanted.detail /= Nothing then [ primary wanted.screen wanted.focus ] else []
@@ -628,7 +655,7 @@ update msg model =
                 project = if model.globalProjectReads then wanted.project else wanted.project |> orElse model.project
             in
             if model.authenticated /= Just True then
-                ( { model | screen = wanted.screen, project = project, focus = wanted.focus, record = wanted.record, range = wanted.range, auditScope = wanted.audit, ticketScope = wanted.ticket, ticketFilters = wanted.ticket, traceScope = wanted.traceScope, auditFilters = wanted.audit.filters }, Cmd.none )
+                ( { model | screen = wanted.screen, project = project, focus = wanted.focus, record = wanted.record, range = wanted.range, auditScope = wanted.audit, ticketScope = wanted.ticket, ticketFilters = wanted.ticket, traceScope = wanted.traceScope, hookScope = wanted.hookScope, auditFilters = wanted.audit.filters }, Cmd.none )
 
             else
                 reset { wanted | project = project } model
@@ -708,6 +735,10 @@ update msg model =
         ChangeTraceScope field picked ->
             let traceScope = Traces.setScopeField field picked model.traceScope in
             ( { model | traceScope = traceScope }, Nav.pushUrl model.key (traceLocation model.project traceScope) )
+
+        ChangeHookScope scope ->
+            let wanted = currentRoute model in
+            ( model, Nav.pushUrl model.key (routeLocation { wanted | hookScope = scope, focus = Nothing }) )
 
         ToggleTraceContent ->
             let
@@ -968,12 +999,13 @@ companionKind key =
 sessionDecoder : String -> Result String ViewerSession
 sessionDecoder raw =
     D.decodeString
-        (D.map5 ViewerSession
+        (D.map6 ViewerSession
             (D.field "authenticated" D.bool)
             (D.oneOf [ D.field "username" D.string, D.succeed "" ])
             (Wire.optional "default_project_id" (D.nullable D.string) Nothing)
             (Wire.optional "global_project_reads" D.bool True)
             (Wire.optional "trace_browser_content" D.bool False)
+            (Wire.optional "execution_browser_content" D.bool False)
         ) raw
         |> Result.mapError D.errorToString
 
@@ -981,7 +1013,7 @@ sessionDecoder raw =
 authenticate : ViewerSession -> Model -> ( Model, Cmd Msg )
 authenticate session model =
     let
-        ( configured, configuration ) = bootstrapPolling { model | authenticated = Just True, username = session.username, password = "", loginError = Nothing, project = model.project |> orElse session.defaultProjectId, defaultProjectId = session.defaultProjectId, globalProjectReads = session.globalProjectReads, traceBrowserContent = session.traceBrowserContent }
+        ( configured, configuration ) = bootstrapPolling { model | authenticated = Just True, username = session.username, password = "", loginError = Nothing, project = model.project |> orElse session.defaultProjectId, defaultProjectId = session.defaultProjectId, globalProjectReads = session.globalProjectReads, traceBrowserContent = session.traceBrowserContent, executionBrowserContent = session.executionBrowserContent }
     in
     ( configured, Cmd.batch [ read Nothing (query "projects") Projects, configuration ] )
 
@@ -1068,12 +1100,13 @@ more model =
                 wanted cursor =
                     if String.startsWith "trace_" model.query.kind then
                         Query model.query.kind (Traces.pageFields model.query.kind cursor model.query.fields)
-                    else if List.member model.query.kind [ "concern_list", "concern_dashboard", "delivery_list", "audit_list", "ticket_search" ] then
+                    else if List.member model.query.kind [ "concern_list", "concern_dashboard", "delivery_list", "audit_list", "ticket_search", "execution_runs" ] then
                         let
                             active = List.filter (\( key, _ ) -> key == "filter") model.query.fields |> List.head |> Maybe.map Tuple.second |> Maybe.andThen (D.decodeValue (D.keyValuePairs D.value) >> Result.toMaybe) |> Maybe.withDefault []
                             fence = if model.query.kind == "audit_list" then [ ( "cutoff", Wire.field "cutoff" doc.root ) ] else []
+                            cursorKey = if model.query.kind == "execution_runs" then "before" else "after"
                         in
-                        Query model.query.kind [ ( "filter", E.object (( "after", cursor ) :: fence ++ List.filter (\( key, _ ) -> key /= "after" && key /= "cutoff") active) ) ]
+                        Query model.query.kind [ ( "filter", E.object (( cursorKey, cursor ) :: fence ++ List.filter (\( key, _ ) -> key /= cursorKey && key /= "cutoff") active) ) ]
                     else
                         let
                             fence = if model.query.kind == "audit_get" then [ ( "cutoff", Wire.field "cutoff" doc.root ) ] else []
@@ -1317,6 +1350,8 @@ screenIcon screen =
         Work -> Icon.Branch
         PullRequests -> Icon.PullRequest
         Tickets -> Icon.Inbox
+        Runners -> Icon.Server
+        Hooks -> Icon.Workflow
         Audits -> Icon.Clipboard
         Evals -> Icon.Flask
         Tools -> Icon.Tools
@@ -1458,6 +1493,8 @@ documentView model doc =
             Coordination -> coordinationView model doc
             Work -> workView model doc
             Tickets -> ticketsView model doc
+            Runners -> Runners.view timeView (runnerRunLocation model.project) doc
+            Hooks -> hookRunsView model doc
             PullRequests ->
                 let
                     wanted = currentRoute model
@@ -1486,6 +1523,45 @@ documentView model doc =
         ]
 
 
+runnerRunLocation : Maybe String -> String -> String
+runnerRunLocation project runner =
+    screenLocation Hooks project Nothing [ ( "runner_id", runner ) ]
+
+
+hookRunsView : Model -> Document -> Html Msg
+hookRunsView model doc =
+    let
+        current = currentRoute model
+        byFocus focus = routeLocation { current | focus = focus, mode = "" }
+        definitions = routeLocation { current | focus = Nothing, mode = "definitions" }
+        runFor hook =
+            let filters = current.hookScope in
+            routeLocation { current | focus = Nothing, mode = "", hookScope = { filters | hook = hook, source = "", actionState = "", runner = "", from = "", until = "" } }
+    in
+    div []
+        [ nav [ class "hook-navigation", attribute "aria-label" "Hook views" ]
+            [ a [ class "trace-link", href (byFocus Nothing), attribute "aria-current" (if model.query.kind /= "hook_subscriptions" then "page" else "false") ] [ text "Runs" ]
+            , a [ class "trace-link", href definitions, attribute "aria-current" (if model.query.kind == "hook_subscriptions" then "page" else "false") ] [ text "Definitions" ]
+            ]
+        , if model.query.kind == "execution_runs" then HookRuns.filterView ChangeHookScope model.hookScope else text ""
+        , HookRuns.view timeView
+            { run = Just >> byFocus
+            , runs = byFocus Nothing
+            , hook = runFor
+            , papercut = Just >> location Papercuts model.project
+            , work = workSubjectLocation model.project
+            , delivery = deliveryRecordLocation model.project
+            , logs =
+                if model.executionBrowserContent then
+                    Just (\identity -> Navigate (query "execution_logs" |> with "attempt_id" identity))
+                else
+                    Nothing
+            }
+            model.query.kind
+            doc
+        ]
+
+
 ticketsView : Model -> Document -> Html Msg
 ticketsView model doc =
     let
@@ -1508,6 +1584,11 @@ ticketLocation project scope ticketId entryId =
     screenLocation Tickets project (Just ticketId) (Tickets.fields { scope | entry = entryId })
 
 
+deliveryRecordLocation : Maybe String -> String -> String -> String
+deliveryRecordLocation project kind identity =
+    location PullRequests project (Just (kind ++ ":" ++ identity))
+
+
 ticketEvidenceLocation : Maybe String -> D.Value -> Maybe String
 ticketEvidenceLocation project target =
     let
@@ -1518,23 +1599,28 @@ ticketEvidenceLocation project target =
     case Wire.str "kind" target of
         "audit_run" -> record Audits
         "ticket" -> record Tickets
+        "execution_run" -> record Hooks
         "code_concern" -> record Concerns
         "papercut" -> record Papercuts
         "sos_issue" -> record Sos
         "delivery" ->
-            Just (location PullRequests project (Just (Wire.str "kind" subject ++ ":" ++ Wire.str "id" subject)))
-        "work" ->
-            let workId = Wire.str "id" subject in
-            case Wire.str "scope" subject of
-                "session" -> Just (location Work project (Just workId))
-                "activity" -> Just (screenLocation Work project Nothing [ ( "activity", workId ) ])
-                _ -> Nothing
+            Just (deliveryRecordLocation project (Wire.str "kind" subject) (Wire.str "id" subject))
+        "work" -> workSubjectLocation project subject
         "eval" ->
             Just (screenLocation Evals project Nothing [ ( "record", targetId ) ])
         "trace" ->
             Just (traceLocation project (Traces.referenceScope (Wire.field "reference" target)))
         _ ->
             Nothing
+
+
+workSubjectLocation : Maybe String -> D.Value -> Maybe String
+workSubjectLocation project subject =
+    let workId = Wire.str "id" subject in
+    case Wire.str "scope" subject of
+        "session" -> Just (location Work project (Just workId))
+        "activity" -> Just (screenLocation Work project Nothing [ ( "activity", workId ) ])
+        _ -> Nothing
 
 
 ticketCompanion : Model -> List ( String, Query )
@@ -1546,6 +1632,7 @@ focusedTicketTarget : Model -> Maybe E.Value
 focusedTicketTarget model =
     case ( model.screen, model.focus, model.record ) of
         ( Audits, Just runId, _ ) -> Just (ticketTarget "audit_run" runId)
+        ( Hooks, Just runId, _ ) -> Just (ticketTarget "execution_run" runId)
         ( Concerns, Just concernId, _ ) -> Just (ticketTarget "code_concern" concernId)
         ( Papercuts, Just papercutId, _ ) -> Just (ticketTarget "papercut" papercutId)
         ( Sos, Just issueId, _ ) -> Just (ticketTarget "sos_issue" issueId)
@@ -1853,11 +1940,14 @@ workView model doc =
 workActivityView : Maybe String -> Document -> Html Msg
 workActivityView project doc =
     let
-        summary = Wire.valueAt [ "detail", "summary" ] doc.root
+        summary = Wire.valueAt [ "record", "summary" ] doc.root
         node =
             { label = Wire.str "title" summary, kind = Wire.str "kind" summary }
     in
-    div [ class "panel" ] [ Work.detail (location Work project << Just) node doc ]
+    if node.label == "" then
+        guidance "Work activity unavailable" "No retained detail was returned for this project and activity."
+    else
+        div [ class "panel" ] [ Work.detail { session = location Work project << Just, execution = location Hooks project << Just } node doc ]
 
 
 sessionView : Model -> Document -> Html Msg
@@ -1884,7 +1974,7 @@ sessionView model doc =
                   ]
                 , div [ class "work-evidence" ] [ picked |> Maybe.map (\node ->
                 case Dict.get ("work:" ++ Maybe.withDefault "" model.project ++ ":" ++ node.id) model.details of
-                    Just (Loaded detail) -> Work.detail (\session -> routeLocation { wantedWork | focus = Just session, call = Nothing }) node detail
+                    Just (Loaded detail) -> Work.detail { session = \session -> routeLocation { wantedWork | focus = Just session, call = Nothing }, execution = location Hooks model.project << Just } node detail
                     Just (Failed reason) -> div [ class "notice error" ] [ text reason ]
                     _ -> p [] [ text "Loading call evidence…" ]) |> Maybe.withDefault (text "") ]
                 ]

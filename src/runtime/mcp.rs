@@ -20,6 +20,10 @@
 // @spec docs/features/work-history.md
 // @feature agent-traces
 // @spec docs/features/agent-traces.md
+// @feature execution
+// @spec docs/features/execution.md
+// @feature hooks
+// @spec docs/features/hooks.md
 // @feature tickets
 // @spec docs/features/tickets.md
 // @entrypoint serve_stdio
@@ -274,21 +278,59 @@ pub(crate) async fn respond(
     }
 }
 
-const TRACE_SETUP_URI: &str = "nexus://skills/nexus-agent-traces";
-const TICKETS_SKILL_URI: &str = "nexus://skills/nexus-tickets";
+struct SkillResource {
+    uri: &'static str,
+    name: &'static str,
+    description: &'static str,
+    content: &'static str,
+}
+
+const SKILL_RESOURCES: [SkillResource; 4] = [
+    SkillResource {
+        uri: "nexus://skills/nexus-agent-traces",
+        name: "Nexus application trace setup",
+        description: "Configure a trace producer and verify uploads and reads.",
+        content: crate::installation::AGENT_TRACES_SKILL,
+    },
+    SkillResource {
+        uri: "nexus://skills/nexus-tickets",
+        name: "Nexus ticket workflow",
+        description: "Record assignments, carry ticket IDs, and attach plans and evidence.",
+        content: crate::installation::TICKETS_SKILL,
+    },
+    SkillResource {
+        uri: "nexus://skills/nexus-execution",
+        name: "Nexus execution capabilities",
+        description: "Validate execution policies and review an exact runner assignment.",
+        content: crate::installation::EXECUTION_SKILL,
+    },
+    SkillResource {
+        uri: "nexus://skills/nexus-hooks",
+        name: "Nexus automation hooks",
+        description: "Discover event schemas, preview hooks, and read run evidence.",
+        content: crate::installation::HOOKS_SKILL,
+    },
+];
 
 fn resource_definitions() -> Value {
-    json!([
-        {"uri":"nexus://status","name":"Nexus status","mimeType":"application/json"},
-        {"uri":"nexus://sessions","name":"Active agent sessions","mimeType":"application/json"},
-        {"uri":"nexus://claims","name":"Active advisory claims","mimeType":"application/json"},
-        {"uri":"nexus://conflicts","name":"Open coordination conflicts","mimeType":"application/json"},
-        {"uri":"nexus://events","name":"Recent Nexus events","mimeType":"application/json"},
-        {"uri":"nexus://papercuts","name":"Complete current-project papercut registry","mimeType":"application/json"},
-        {"uri":"nexus://sos","name":"Complete current-project SOS registry","mimeType":"application/json"},
-        {"uri":TRACE_SETUP_URI,"name":"Nexus application trace setup","description":"Configure a trace producer and verify uploads and reads.","mimeType":"text/markdown"},
-        {"uri":TICKETS_SKILL_URI,"name":"Nexus ticket workflow","description":"Record assignments, carry ticket IDs, and attach plans and evidence.","mimeType":"text/markdown"}
-    ])
+    let service = [
+        ("nexus://status", "Nexus status"),
+        ("nexus://sessions", "Active agent sessions"),
+        ("nexus://claims", "Active advisory claims"),
+        ("nexus://conflicts", "Open coordination conflicts"),
+        ("nexus://events", "Recent Nexus events"),
+        (
+            "nexus://papercuts",
+            "Complete current-project papercut registry",
+        ),
+        ("nexus://sos", "Complete current-project SOS registry"),
+    ]
+    .into_iter()
+    .map(|(uri, name)| json!({"uri":uri,"name":name,"mimeType":"application/json"}));
+    let skills = SKILL_RESOURCES.iter().map(|skill| json!({
+        "uri": skill.uri, "name": skill.name, "description": skill.description, "mimeType": "text/markdown"
+    }));
+    Value::Array(service.chain(skills).collect())
 }
 
 pub(crate) fn valid_request_id(id: &Value) -> bool {
@@ -420,7 +462,7 @@ fn bind_tool_context(
         let command = concern_reporting::prepare(arguments)?;
         arguments = serde_json::to_value(command).expect("typed concern command serializable");
     }
-    if method == "traces" {
+    if matches!(method, "traces" | "execution_read") {
         return Ok(json!({
             "project_root": invocation_context.project_root,
             "query": arguments
@@ -534,14 +576,9 @@ async fn resource_read(
     params: Value,
 ) -> Value {
     let uri = params.get("uri").and_then(Value::as_str).unwrap_or("");
-    let skill = match uri {
-        TRACE_SETUP_URI => Some(crate::installation::AGENT_TRACES_SKILL),
-        TICKETS_SKILL_URI => Some(crate::installation::TICKETS_SKILL),
-        _ => None,
-    };
-    if let Some(skill) = skill {
+    if let Some(skill) = SKILL_RESOURCES.iter().find(|skill| skill.uri == uri) {
         return json!({"jsonrpc":"2.0","id":id,"result":{"contents":[{
-            "uri":uri,"mimeType":"text/markdown","text":skill
+            "uri":uri,"mimeType":"text/markdown","text":skill.content
         }]}});
     }
     let Some((method, arguments)) = resource_request(uri, invocation_context) else {

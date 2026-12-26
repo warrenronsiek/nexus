@@ -206,6 +206,13 @@ for the retained open PR head in watch reads. The result identifies the
 candidate revision, requirements manifest, and the counts of missing and
 unknown dependencies. Provider freshness remains separate from that evidence.
 
+### Execution links
+
+An execution operator can link an existing pull request, rollout, or
+deployment to a run in the same project. The execution readback reports the
+delivery record's current state alongside its independent action outcomes.
+See [link recorded delivery evidence](execution.md#link-recorded-delivery-evidence).
+
 ### Browser freshness and completion
 
 Delivery listings separate recorded terminal outcomes (merged, closed,
