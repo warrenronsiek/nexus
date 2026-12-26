@@ -34,6 +34,7 @@ commands. See [setup and updates](../nexus-setup/SKILL.md) for version checks.
 | `installation` | Install the binary, bundled skills, host integrations, and repository binding, and tell the repository's agents when Nexus is required. | [nexus-setup](../nexus-setup/SKILL.md) |
 | `configuration` | Keep hosts and worktrees on the intended local or remote project and configuration. | [nexus-setup](../nexus-setup/SKILL.md) |
 | `runtime` | Integrate through CLI, MCP, and existing lifecycle hooks using the selected transport. | [nexus-setup](../nexus-setup/SKILL.md) |
+| `remote-connectivity` | Prepare a runner's local key and public enrollment request. | [nexus-execution](../nexus-execution/SKILL.md) |
 | `coordination` | Observe active sessions, claims, overlaps, and Git reconciliation while editing. | [nexus-coordination](../nexus-coordination/SKILL.md) |
 | `analyst` | Request optional model analysis when an actual coordination conflict needs interpretation. | [nexus-coordination](../nexus-coordination/SKILL.md) |
 | `agent-memory` | Retain bounded, deliberate notes and retrieve relevant knowledge across sessions. | [nexus-agent-memory](../nexus-agent-memory/SKILL.md) |
@@ -46,6 +47,8 @@ commands. See [setup and updates](../nexus-setup/SKILL.md) for version checks.
 | `observability-ui` | Inspect current coordination and historical records through the authenticated read-only web interface. | [nexus-observability](../nexus-observability/SKILL.md) |
 | `work-history` | Preserve logical work, nested attempts, agents, timing, CI, and delivery evidence across sessions. | [nexus-work-history](../nexus-work-history/SKILL.md) |
 | `tickets` | Record a new assignment, its plans and outcomes, and related evidence. Search previous assignments. | [nexus-tickets](../nexus-tickets/SKILL.md) |
+| `execution` | Inspect the execution capability manifest schema and validate a proposed local manifest offline. | [nexus-execution](../nexus-execution/SKILL.md) |
+| `hooks` | Validate a trigger and preview its action inputs for a sample event. | [nexus-hooks](../nexus-hooks/SKILL.md) |
 | `delivery-coordination` | Find PR shepherds and origin agents, check promotion readiness, and track rollouts and remediation receipts. | [nexus-pr-management](../nexus-pr-management/SKILL.md) |
 | `evals` | Retain eval versions, reasons for change, call context, flexible metrics, artifacts, and caller-run results. | [nexus-eval-history](../nexus-eval-history/SKILL.md) |
 | `architecture-tooling` | Find and maintain feature-shaped source ownership and specifications when changing Nexus. | [nexus-development](../nexus-development/SKILL.md) |

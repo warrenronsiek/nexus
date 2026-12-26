@@ -1,3 +1,7 @@
+// @feature remote-connectivity
+// @spec docs/features/remote-connectivity.md
+// @feature execution
+// @spec docs/features/execution.md
 // @feature audit-registry
 // @spec docs/features/audit-registry.md
 // @feature runtime
@@ -7,6 +11,7 @@
 // @spec docs/features/observability-ui.md
 // @spec docs/features/delivery-coordination.md
 // @boundary browser-read: closed feature-owned reads map to validated service operations, never arbitrary methods.
+use super::ContentPolicy;
 use crate::analytics::types::AnalyticsCommand;
 use crate::audit::{AuditAction, RunFilter};
 use crate::code_concerns::{ConcernAction, ConcernQuery};
@@ -50,7 +55,16 @@ enum BrowserRead {
     Audit(AuditRead),
     Tickets(TicketRead),
     Traces(TraceRead),
+    Runners(RunnerRead),
+    Execution(ExecutionQuery),
 }
+#[derive(Deserialize)]
+#[serde(tag = "kind", deny_unknown_fields)]
+enum RunnerRead {
+    #[serde(rename = "runner_inventory")]
+    List { after: Option<uuid::Uuid> },
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "kind", deny_unknown_fields)]
 enum AuditRead {
@@ -276,7 +290,7 @@ fn host_origin() -> WorkSessionOrigin {
 impl ReadEnvelope {
     pub(super) fn prepare(
         self,
-        allow_trace_content: bool,
+        content: ContentPolicy,
     ) -> Result<(ServiceRequest, Option<String>)> {
         let project = self
             .project_id
@@ -289,9 +303,10 @@ impl ReadEnvelope {
             project.is_some() || self.query.permits_global(),
             "select a project for this read"
         );
-        let request = self
-            .query
-            .into_request(project.clone(), allow_trace_content);
+        if let BrowserRead::Execution(query) = &self.query {
+            content.check_execution_query(query)?;
+        }
+        let request = self.query.into_request(project.clone(), content);
         if let ServiceRequest::Tickets(command) = &request {
             command.command.validate()?;
         }
@@ -318,7 +333,7 @@ impl BrowserRead {
             _ => false,
         }
     }
-    fn into_request(self, project: Option<String>, allow_trace_content: bool) -> ServiceRequest {
+    fn into_request(self, project: Option<String>, content: ContentPolicy) -> ServiceRequest {
         match self {
             Self::Coordination(read) => read.into_request(project),
             Self::Analytics(read) => read.into_request(project),
@@ -330,8 +345,18 @@ impl BrowserRead {
             Self::Delivery(read) => ServiceRequest::Delivery(bound(read.into_action(project))),
             Self::Audit(read) => ServiceRequest::Audit(bound(read.into_action(project))),
             Self::Tickets(read) => ServiceRequest::Tickets(bound(read.into_action())),
-            Self::Traces(read) => {
-                ServiceRequest::Traces(read.into_query(allow_trace_content).into())
+            Self::Runners(RunnerRead::List { after }) => {
+                ServiceRequest::Runners(crate::runner_identity::RunnerInventoryQuery { after })
+            }
+            Self::Traces(read) => ServiceRequest::Traces(read.into_query(content.traces).into()),
+            Self::Execution(mut query) => {
+                if let ExecutionQuery::Run { include_output, .. } = &mut query {
+                    *include_output &= content.execution;
+                }
+                ServiceRequest::Execution(ExecutionReadRequest {
+                    query,
+                    project_root: None,
+                })
             }
         }
     }

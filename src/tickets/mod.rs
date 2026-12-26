@@ -139,6 +139,10 @@ pub enum TicketLinkTarget {
     AuditRun {
         id: String,
     },
+    ExecutionRun {
+        #[schemars(with = "String")]
+        id: uuid::Uuid,
+    },
     Eval {
         id: String,
     },
@@ -175,6 +179,7 @@ impl TicketLinkTarget {
                 stable_id(&["delivery", subject.kind.as_str(), &subject.id])
             }
             Self::AuditRun { id } => stable_id(&["audit_run", id]),
+            Self::ExecutionRun { id } => stable_id(&["execution_run", &id.to_string()]),
             Self::Eval { id } => stable_id(&["eval", id]),
             Self::Trace { reference } => stable_id(&[
                 "trace",

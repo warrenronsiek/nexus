@@ -24,6 +24,7 @@ mod delivery;
 mod delivery_watch;
 mod dispatch;
 mod evals;
+mod execution_reads;
 mod feature_ops;
 mod history_ops;
 mod memory;
@@ -31,6 +32,7 @@ mod papercuts;
 mod project_catalog;
 mod prompt;
 mod records;
+mod runner_identity;
 mod session_history;
 mod sos;
 mod store_lock;
@@ -84,6 +86,7 @@ pub struct NexusService {
     pub(super) memory_consolidation_in_flight: AtomicBool,
     project_catalog: project_catalog::ProjectCatalog,
     tool_notices: tool_notices::ToolNoticeLedger,
+    webhook_registrations: Vec<(String, crate::hooks::WebhookRegistrationReport)>,
 }
 
 impl NexusService {
@@ -108,6 +111,7 @@ impl NexusService {
             memory_consolidation_in_flight: AtomicBool::new(false),
             project_catalog: Default::default(),
             tool_notices: Default::default(),
+            webhook_registrations: Vec::new(),
         }
     }
 

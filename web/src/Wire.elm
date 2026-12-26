@@ -359,6 +359,30 @@ shape kind root =
         "concern_history" ->
             rows "observations" (D.map2 (\body input -> Row (str "id" input) (str "event" (field "body" input)) (str "observed_at" input) "concern_observation" body) D.value (D.field "input" D.value))
 
+        "runner_inventory" ->
+            rows "runners" (row "runner_id" "name" "runner")
+                |> Result.map (\doc -> { doc | next = D.decodeValue (D.field "next_after" (D.nullable D.value)) root |> Result.withDefault Nothing })
+
+        "hook_subscriptions" ->
+            Result.map2 (\doc _ -> { doc | next = D.decodeValue (D.field "next_after" (D.nullable D.string)) root |> Result.withDefault Nothing |> Maybe.map E.string })
+                (rows "subscriptions" (row "id" "id" "hook_subscription"))
+                (required "webhooks" (D.list (row "id" "id" "webhook_registration")) root)
+
+        "execution_runs" ->
+            rows "runs" (row "id" "hook_id" "execution_run")
+                |> Result.map (\doc -> { doc | next = D.decodeValue (D.field "next_before" (D.nullable D.value)) root |> Result.withDefault Nothing })
+
+        "execution_run" ->
+            required "run" (D.nullable (D.map2 Tuple.pair (D.field "id" D.string) (D.field "actions" (D.list (row "id" "capability" "execution_action"))))) root
+                |> Result.map (always base)
+
+        "execution_logs" ->
+            required "entries" (D.list (D.map3 (\_ _ _ -> ()) (D.field "sequence" D.int) (D.field "stream" D.string) (D.field "text" D.string))) root
+                |> Result.map (\_ -> { base | next = D.decodeValue (D.field "next_after" (D.nullable D.int)) root |> Result.withDefault Nothing |> Maybe.map E.int })
+
+        "work_get" ->
+            required "record" (D.nullable D.value) root |> Result.map (always base)
+
         "ticket_search" ->
             required "items" (D.list (D.field "ticket" (row "id" "title" "ticket"))) root
                 |> Result.map (always base)

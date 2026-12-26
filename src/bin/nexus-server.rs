@@ -1,3 +1,5 @@
+// @feature hooks
+// @spec docs/features/hooks.md
 // @feature runtime
 // @feature persistence
 // @feature configuration
@@ -6,12 +8,16 @@
 // @spec docs/features/persistence.md
 // @spec docs/features/configuration.md
 // @spec docs/features/analyst.md
+// @feature remote-connectivity
+// @spec docs/features/remote-connectivity.md
 // @entrypoint main
 use anyhow::Result;
 use clap::{Parser, ValueEnum};
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
+#[path = "nexus-server/runner_admin.rs"]
+mod runner_admin;
 #[path = "nexus-server/sqlite_import.rs"]
 mod sqlite_import;
 #[path = "nexus-server/startup.rs"]
@@ -24,6 +30,8 @@ mod startup;
     about = "Authenticated Nexus HTTP and MCP service"
 )]
 struct Args {
+    #[command(subcommand)]
+    runner_admin: Option<runner_admin::RunnerAdmin>,
     /// Import exits after the atomic database transfer without starting schedulers or a listener.
     #[arg(long, value_enum, default_value = "serve")]
     mode: ServerMode,
@@ -57,6 +65,21 @@ struct Args {
     /// Permit same-UID provider subprocesses. Requires external OS isolation from service secrets.
     #[arg(long)]
     allow_local_providers: bool,
+    /// Dedicated loopback webhook listener behind a trusted HTTPS proxy.
+    #[arg(long, requires = "webhook_sources_dir")]
+    webhook_listen: Option<SocketAddr>,
+    /// Private directory containing webhook sources.toml.
+    #[arg(long, requires = "webhook_listen")]
+    webhook_sources_dir: Option<PathBuf>,
+    /// Dedicated server-authenticated HTTPS listener for one-use runner enrollment.
+    #[arg(long, requires_all = ["runner_workload_listen", "runner_tls_dir"])]
+    runner_enrollment_listen: Option<SocketAddr>,
+    /// Dedicated mutually authenticated HTTPS listener for runner requests.
+    #[arg(long, requires_all = ["runner_enrollment_listen", "runner_tls_dir"])]
+    runner_workload_listen: Option<SocketAddr>,
+    /// Private directory containing controller server and runner CA credentials.
+    #[arg(long, requires_all = ["runner_enrollment_listen", "runner_workload_listen"])]
+    runner_tls_dir: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -68,7 +91,11 @@ enum ServerMode {
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    startup::run(Args::parse()).await
+    let mut args = Args::parse();
+    if let Some(admin) = args.runner_admin.take() {
+        return admin.run(&startup::database_url(args.database_url)?);
+    }
+    startup::run(args).await
 }
 
 #[cfg(test)]

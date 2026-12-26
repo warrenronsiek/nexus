@@ -159,7 +159,7 @@ pub(super) async fn read(State(state): State<Arc<BrowserState>>, request: Reques
         Ok(envelope) => envelope,
         Err(response) => return *response,
     };
-    let (query, project) = match envelope.prepare(state.allow_trace_content) {
+    let (query, project) = match envelope.prepare(state.content) {
         Ok(prepared) => prepared,
         Err(_) => {
             return error(
@@ -259,8 +259,11 @@ fn authenticated(state: &BrowserState) -> Response {
         "default_project_id":state.project_scope.default_project_id(),
         "global_project_reads":state.project_scope.global_project_reads()
     });
-    if state.allow_trace_content {
+    if state.content.traces {
         session["trace_browser_content"] = json!(true);
+    }
+    if state.content.execution {
+        session["execution_browser_content"] = json!(true);
     }
     Json(session).into_response()
 }

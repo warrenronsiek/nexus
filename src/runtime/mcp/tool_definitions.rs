@@ -1,3 +1,5 @@
+// @feature remote-connectivity
+// @spec docs/features/remote-connectivity.md
 // @feature audit-registry
 // @spec docs/features/audit-registry.md
 // @feature delivery-coordination
@@ -20,6 +22,8 @@
 // @spec docs/features/work-history.md
 // @feature agent-traces
 // @spec docs/features/agent-traces.md
+// @feature execution
+// @spec docs/features/execution.md
 // @feature tickets
 // @spec docs/features/tickets.md
 // @boundary dynamic-json-schema
@@ -45,6 +49,18 @@ pub(super) fn tool_definitions() -> Value {
     definitions.push(super::work_schema::health_definition());
     definitions.push(super::concerns_schema::definition());
     definitions.push(traces_tool_definition());
+    definitions.push(json!({
+        "name": "nexus_execution_read",
+        "description": "Discover hook and execution schemas and internal events, validate or preview inline hook drafts, and list registered hooks and their run history, inspect a run receipt, or read retained attempt logs in the bound project. Structured output is included in run details only on explicit request.",
+        "annotations": {"readOnlyHint":true},
+        "inputSchema": schemars::schema_for!(crate::coordination::api::ExecutionQuery)
+    }));
+    definitions.push(json!({
+        "name": "nexus_runner_inventory",
+        "description": "List registered runners, recent capability offers, and active attempts in the bound project. Use next_after as the cursor for the next page.",
+        "annotations": {"readOnlyHint":true},
+        "inputSchema": schemars::schema_for!(crate::runner_identity::RunnerInventoryQuery)
+    }));
     Value::Array(
         definitions
             .into_iter()

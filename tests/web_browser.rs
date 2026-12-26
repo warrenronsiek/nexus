@@ -15,6 +15,8 @@ use std::sync::Arc;
 const AGENT_SECRET: &str = "independent-agent-secret-long-enough";
 const PASSWORD: &[u8] = b"long browser password only";
 
+#[path = "web_browser/execution.rs"]
+mod execution;
 #[path = "web_browser/remote_scope.rs"]
 mod remote_scope;
 
@@ -454,6 +456,8 @@ async fn browser_assets_are_whitelisted_and_route_reloads_keep_the_same_security
         "/ui/evals",
         "/ui/pull-requests",
         "/ui/audits",
+        "/ui/runners",
+        "/ui/hooks",
     ] {
         let response = app
             .client

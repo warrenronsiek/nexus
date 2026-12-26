@@ -1,3 +1,5 @@
+// @feature hooks
+// @spec docs/features/hooks.md
 // @feature papercuts
 // @feature persistence
 // @spec docs/features/papercuts.md
@@ -504,6 +506,49 @@ fn detail_lists_original_report_encounters_and_consolidated_duplicates_chronolog
         .reports
         .windows(2)
         .all(|pair| pair[0].created_at <= pair[1].created_at));
+}
+
+#[test]
+fn consolidation_publishes_a_canonical_count_jump_to_hook_consumers() {
+    let mut store = Store::open_memory().unwrap();
+    let registration = serde_json::from_value(serde_json::json!({
+        "project_id": "project",
+        "hook_id": "fixture",
+        "revision": "a".repeat(64),
+        "enabled": true,
+        "threshold": 3,
+        "policy_revision": "b".repeat(64),
+        "queue_timeout_seconds": 60,
+        "actions": [{
+            "project": "backend",
+            "capability": "remediate",
+            "inputs": {
+                "subject": { "event": "/papercut_id" },
+                "before": { "event": "/previous_upvote_count" },
+                "count": { "event": "/upvote_count" }
+            }
+        }]
+    }))
+    .unwrap();
+    store.install_papercut_hook(&registration).unwrap();
+    let (canonical, _) = consolidated_papercuts(&mut store);
+    let now = chrono::Utc::now();
+    assert_eq!(store.consume_papercut_hook_batch(now).unwrap(), 1);
+    assert_eq!(store.consume_papercut_hook_batch(now).unwrap(), 0);
+    let offer = crate::execution::RunnerOffer {
+        project_id: "project".into(),
+        project: "backend".into(),
+        runner: "fixture".into(),
+        capability: "remediate".into(),
+        policy_revision: "b".repeat(64),
+    };
+    let lease = store.lease_execution(&offer, now).unwrap().unwrap();
+    assert_eq!(
+        lease.assignment.inputs,
+        serde_json::json!({
+            "subject": canonical, "before": 2, "count": 3
+        })
+    );
 }
 
 #[test]

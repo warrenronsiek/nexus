@@ -1,0 +1,12 @@
+{
+  "ok": true,
+  "runs": [{
+    "id": "bf99475a-208f-457a-a35b-cb4e3d14223b",
+    "hook_id": "dependency-validation",
+    "hook_revision": "fixture-revision",
+    "source": "papercut.upvote_count_changed",
+    "created_at": "2026-12-25T12:00:00Z",
+    "deadline": "2026-12-25T12:05:00Z"
+  }],
+  "next_before": null
+}

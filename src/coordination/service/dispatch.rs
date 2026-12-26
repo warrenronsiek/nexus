@@ -1,3 +1,7 @@
+// @feature remote-connectivity
+// @spec docs/features/remote-connectivity.md
+// @feature execution
+// @spec docs/features/execution.md
 // @feature audit-registry
 // @spec docs/features/audit-registry.md
 // @feature delivery-coordination
@@ -25,7 +29,8 @@
 // @entrypoint NexusService::handle
 use super::NexusService;
 use crate::coordination::api::{
-    ConfigResponse, ServiceRequest, ServiceResponse, ToolHookPhase, TraceReadRequest,
+    ConfigResponse, RunnerInventoryResponse, ServiceRequest, ServiceResponse, ToolHookPhase,
+    TraceReadRequest,
 };
 use crate::coordination::client_evidence::ClientFilesystemEvidence;
 use crate::coordination::workspace::{self, ProjectBinding};
@@ -102,6 +107,8 @@ impl NexusService {
                 self.session_history(request, project)
             }
             ServiceRequest::Traces(read) => self.trace_read(read, project),
+            ServiceRequest::Runners(read) => self.runner_inventory(read, project),
+            ServiceRequest::Execution(read) => self.execution_read(read, project),
             request @ (ServiceRequest::Resolve(_)
             | ServiceRequest::Release(_)
             | ServiceRequest::Analyze(_)
@@ -117,6 +124,24 @@ impl NexusService {
             | ServiceRequest::Audit(_)
             | ServiceRequest::Tickets(_)
             | ServiceRequest::Concerns(_)) => self.handle_command(request, project),
+        }
+    }
+
+    fn runner_inventory(
+        &self,
+        read: crate::runner_identity::RunnerInventoryQuery,
+        binding: &ProjectBinding,
+    ) -> ServiceResponse {
+        let result = (|| {
+            let project = binding
+                .default_read_project(None)
+                .context("select a project for runner inventory")?;
+            self.history_store()?
+                .list_project_runners(&project, read.after, chrono::Utc::now())
+        })();
+        match result {
+            Ok(page) => ServiceResponse::Runners(RunnerInventoryResponse { ok: true, page }),
+            Err(error) => ServiceResponse::error(error),
         }
     }
 

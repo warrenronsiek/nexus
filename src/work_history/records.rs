@@ -1,3 +1,5 @@
+// @feature execution
+// @spec docs/features/execution.md
 // @feature work-history
 // @spec docs/features/work-history.md
 // @boundary work-labels: caller names and bounded text metadata describe observed work without becoming executable instructions.
@@ -136,6 +138,10 @@ pub enum WorkReference {
     },
     Eval {
         id: String,
+    },
+    ExecutionRun {
+        #[schemars(with = "String")]
+        id: uuid::Uuid,
     },
     Revision {
         repository: String,

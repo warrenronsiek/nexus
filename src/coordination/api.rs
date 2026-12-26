@@ -1,3 +1,7 @@
+// @feature remote-connectivity
+// @spec docs/features/remote-connectivity.md
+// @feature execution
+// @spec docs/features/execution.md
 // @feature audit-registry
 // @spec docs/features/audit-registry.md
 // @feature delivery-coordination
@@ -29,6 +33,7 @@ mod concerns;
 mod coordination;
 mod delivery;
 mod evals;
+mod execution;
 mod memory;
 mod papercuts;
 mod responses;
@@ -41,6 +46,7 @@ pub use concerns::*;
 pub use coordination::*;
 pub use delivery::*;
 pub use evals::*;
+pub use execution::*;
 pub use memory::*;
 pub use papercuts::*;
 pub use responses::*;
@@ -113,6 +119,8 @@ pub enum ServiceRequest {
     SessionTimeline(SessionTimelineQuery),
     SessionIndex(SessionIndexQuery),
     Traces(TraceReadRequest),
+    Runners(crate::runner_identity::RunnerInventoryQuery),
+    Execution(ExecutionReadRequest),
     Resolve(ResolveCommand),
     Release(ReleaseCommand),
     Analyze(AnalyzeCommand),
@@ -299,23 +307,33 @@ fn decode_read(method: &str, params: Value) -> Result<ServiceRequest> {
             &mut query.project_id
         })
         .map(ServiceRequest::SessionIndex),
+        "traces" => decode_trace_read(params),
+        "runner_inventory" => decode(params).map(ServiceRequest::Runners),
+        "execution_read" => decode(params).map(ServiceRequest::Execution),
+        _ => decode_memory_read(method, params),
+    }
+}
+
+fn decode_memory_read(method: &str, params: Value) -> Result<ServiceRequest> {
+    match method {
         "memory_status" => decode(params).map(ServiceRequest::MemoryStatus),
         "memory_context" => decode(params).map(ServiceRequest::MemoryContext),
         "memory_inspect" => decode(params).map(ServiceRequest::MemoryInspect),
-        "memory_search" => {
-            let query: MemorySearchQuery = decode(params)?;
-            if query.regex.len() > MAX_MEMORY_SEARCH_REGEX_BYTES {
-                bail!(
-                    "memory search regex must contain at most {} bytes",
-                    MAX_MEMORY_SEARCH_REGEX_BYTES
-                );
-            }
-            Ok(ServiceRequest::MemorySearch(query))
-        }
+        "memory_search" => decode_memory_search(params),
         "memory_expand" => decode(params).map(ServiceRequest::MemoryExpand),
-        "traces" => decode_trace_read(params),
         _ => unreachable!("method family was classified before decoding"),
     }
+}
+
+fn decode_memory_search(params: Value) -> Result<ServiceRequest> {
+    let query: MemorySearchQuery = decode(params)?;
+    if query.regex.len() > MAX_MEMORY_SEARCH_REGEX_BYTES {
+        bail!(
+            "memory search regex must contain at most {} bytes",
+            MAX_MEMORY_SEARCH_REGEX_BYTES
+        );
+    }
+    Ok(ServiceRequest::MemorySearch(query))
 }
 
 fn decode_trace_read(params: Value) -> Result<ServiceRequest> {
@@ -426,6 +444,8 @@ fn request_family(request: &ServiceRequest) -> RequestFamily {
         | ServiceRequest::SessionTimeline(_)
         | ServiceRequest::SessionIndex(_)
         | ServiceRequest::Traces(_)
+        | ServiceRequest::Runners(_)
+        | ServiceRequest::Execution(_)
         | ServiceRequest::MemoryStatus(_)
         | ServiceRequest::MemoryContext(_)
         | ServiceRequest::MemoryInspect(_)
@@ -476,6 +496,14 @@ fn read_wire_parts(request: &ServiceRequest) -> Result<(&'static str, Value)> {
         ServiceRequest::SessionTimeline(query) => encode("session_timeline", query),
         ServiceRequest::SessionIndex(query) => encode("session_index", query),
         ServiceRequest::Traces(read) => encode("traces", read),
+        ServiceRequest::Runners(query) => encode("runner_inventory", query),
+        ServiceRequest::Execution(read) => encode("execution_read", read),
+        _ => memory_read_wire_parts(request),
+    }
+}
+
+fn memory_read_wire_parts(request: &ServiceRequest) -> Result<(&'static str, Value)> {
+    match request {
         ServiceRequest::MemoryStatus(query) => encode("memory_status", query),
         ServiceRequest::MemoryContext(query) => encode("memory_context", query),
         ServiceRequest::MemoryInspect(query) => encode("memory_inspect", query),
@@ -542,6 +570,8 @@ const READ_METHODS: &[&str] = &[
     "session_timeline",
     "session_index",
     "traces",
+    "runner_inventory",
+    "execution_read",
     "memory_status",
     "memory_context",
     "memory_inspect",

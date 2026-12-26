@@ -12,7 +12,7 @@ the existing composite indexes remain available for ordered event pages.
 ## What this feature does
 
 Nexus serves an authenticated browser application for Coordination, Work history,
-Tickets, Pull requests, Audits, Evaluations, Tool intelligence, Skills, Application traces, Code concerns,
+Tickets, Hooks, Runners, Pull requests, Audits, Evaluations, Tool intelligence, Skills, Application traces, Code concerns,
 Papercuts, SOS, and Agent memory. Selecting a session, metric, area, or record
 reveals its evidence. The
 application replaces the native and Pi terminal dashboards. Pi retains its
@@ -49,6 +49,20 @@ for mapped paths only. The current claims/overlaps panel shows source time and
 sample truncation, names counterpart sessions where retained, and links to their
 Coordination views. It keeps current activity separate from contribution
 provenance and preserves a labeled stale snapshot when that supplemental read fails.
+
+The [Hooks](hooks.md#inspect-hook-runs) destination shows retained, project-scoped
+run receipts. Filter by exact hook ID, source, action state, and UTC dates. A
+selected run shows the recorded revision, ordered action states, and attempt
+timestamps. A leased action can be waiting for local review or start. The
+runner holds its exact approval receipt. Structured output and attempt log
+pages require browser content access to be enabled on the serving process.
+
+The [Runners](remote-connectivity.md#drain-and-inspect-runners) destination lists
+registered machines for the selected project. Rows show the group, control
+state, and last recorded workload contact. Expand a row to read its runner
+ID, enrollment timestamp, and any certificate expiry, drain, or revocation
+timestamps. The browser reads one inventory page at a time. Drain, resume,
+and revocation remain explicit controller CLI operations.
 
 ## Developer metrics design
 

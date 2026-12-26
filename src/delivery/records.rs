@@ -38,6 +38,13 @@ pub struct DeliverySubject {
     pub kind: DeliveryKind,
     pub id: String,
 }
+
+impl DeliverySubject {
+    pub fn from_parts(kind: &str, id: String) -> Result<Self, serde::de::value::Error> {
+        let kind = DeliveryKind::deserialize(serde::de::value::StrDeserializer::new(kind))?;
+        Ok(Self { kind, id })
+    }
+}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AgentIdentity {

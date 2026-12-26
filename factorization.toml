@@ -250,6 +250,7 @@ test_relation = "Native file feature declarations in test units seed tests_featu
 taxonomy = "Existing canonical feature specification IDs, with a flat initial hierarchy."
 
 [annotations.registry.capabilities]
+"automation.input-schema" = "Load bounded local manifest assets and validate pinned event and capability schemas offline."
 "build.manifest" = "Native compiler, package-manager, or bundler build declarations."
 "process.capture" = "Bound and cancel subprocess output collection."
 "git.discovery" = "Resolve Git common-directory identity under bounded subprocess execution."
@@ -370,6 +371,18 @@ system = "repository-tooling"
 path = "docker-compose.yml"
 system = "nexus-core"
 
+[[annotations.bindings]]
+id = "automation-manifest-assets"
+path = "src/automation_input.rs"
+origin = "inferred"
+evidence = "Both hook manifests and runner capability policies load bounded assets and compile offline input schemas."
+labels.capabilities.set = ["automation.input-schema"]
+[[annotations.bindings]]
+id = "execution-manifest-offline-validation"
+path = "src/execution.rs"
+origin = "inferred"
+evidence = "Validates runner-local capability declarations and fingerprints referenced assets."
+labels.features.set = ["execution"]
 [[annotations.bindings]]
 id = "cargo-build-definition"
 path = "Cargo.toml"

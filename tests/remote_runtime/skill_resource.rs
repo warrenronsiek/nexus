@@ -1,9 +1,13 @@
 // @feature agent-traces
 // @feature tickets
 // @feature runtime
+// @feature execution
+// @feature hooks
 // @spec docs/features/agent-traces.md
 // @spec docs/features/tickets.md
 // @spec docs/features/runtime.md
+// @spec docs/features/execution.md
+// @spec docs/features/hooks.md
 // @boundary mcp-json
 use super::support::{HttpMcpClient, RunningService};
 use reqwest::StatusCode;
@@ -20,6 +24,14 @@ async fn streamable_http_mcp_exposes_bundled_skills() {
         (
             "nexus://skills/nexus-tickets",
             include_str!("../../skills/nexus-tickets/SKILL.md"),
+        ),
+        (
+            "nexus://skills/nexus-execution",
+            include_str!("../../skills/nexus-execution/SKILL.md"),
+        ),
+        (
+            "nexus://skills/nexus-hooks",
+            include_str!("../../skills/nexus-hooks/SKILL.md"),
         ),
     ] {
         assert_skill_resource(&service, uri, source).await;

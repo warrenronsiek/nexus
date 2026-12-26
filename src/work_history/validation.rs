@@ -232,6 +232,10 @@ impl WorkReference {
             Self::Session { id } | Self::Activity { id } | Self::Eval { id } => {
                 text("linked subject", id, 512)
             }
+            Self::ExecutionRun { id } => {
+                anyhow::ensure!(!id.is_nil(), "linked execution run requires a run ID");
+                Ok(())
+            }
             Self::Revision {
                 repository,
                 object_format,

@@ -3,6 +3,8 @@
 -- @spec docs/features/work-history.md
 -- @spec docs/features/observability-ui.md
 -- @boundary work-detail: retained source observations render as inert text, never executable commands.
+-- @feature execution
+-- @spec docs/features/execution.md
 module Work exposing (detail)
 
 import Html exposing (Html, a, code, dd, div, dl, dt, h3, h4, p, section, text)
@@ -11,11 +13,11 @@ import Json.Decode as D
 import Wire exposing (Document)
 
 
-detail : (String -> String) -> { a | label : String, kind : String } -> Document -> Html msg
-detail sessionLink node loaded =
+detail : { session : String -> String, execution : String -> String } -> { a | label : String, kind : String } -> Document -> Html msg
+detail links node loaded =
     let
         root = loaded.root
-        source = Wire.field "detail" root
+        source = Wire.field "record" root
         summary = Wire.field "summary" source
         context = Wire.field "context" summary
         facts =
@@ -51,10 +53,25 @@ detail sessionLink node loaded =
         , div [] (List.map operation operations)
         , if List.isEmpty operations then p [ class "muted" ] [ text "No correlated operation details were retained for this call." ] else text ""
         , p [ class "muted" ] [ text "Raw arguments, environment values and output are not retained by automatic capture." ]
-        , div [] (Wire.list "links" source |> List.filterMap (\link ->
-            let target = Wire.field "target" link in
-            if Wire.str "kind" target == "session" then Just (p [] [ a [ href (sessionLink (Wire.str "id" target)) ] [ text ("Open delegated session · " ++ Wire.str "id" target) ] ]) else Nothing))
+        , div [] (Wire.list "links" source |> List.filterMap (relatedLink links))
         , h4 [] [ text "Recorded observations" ]
         , div [] (List.map observation observations)
         , if D.decodeValue (D.field "truncated" D.bool) source == Ok True then p [ class "notice" ] [ text "Observation history is partial. More evidence is available through the source event reads." ] else text ""
         ]
+
+
+relatedLink : { session : String -> String, execution : String -> String } -> D.Value -> Maybe (Html msg)
+relatedLink links link =
+    let
+        target = Wire.field "target" link
+        identity = Wire.str "id" target
+        open path caption = Just (p [] [ a [ href (path identity) ] [ text (caption ++ " · " ++ identity) ] ])
+    in
+    case Wire.str "kind" target of
+        "session" -> open links.session "Open delegated session"
+        "execution_run" ->
+            if Wire.str "state" link == "resolved" then
+                open links.execution "Open hook run"
+            else
+                Just (p [ class "muted" ] [ text ("Unresolved hook run · " ++ identity) ])
+        _ -> Nothing

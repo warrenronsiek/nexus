@@ -1,0 +1,26 @@
+{
+  "ok": true,
+  "runners": [
+    {
+      "runner_id": "1a08944b-1678-461e-a1be-7c225e1b2322",
+      "name": "Integration runner",
+      "group": "development",
+      "state": "draining",
+      "created_at": "2026-12-24T07:00:00Z",
+      "last_contact_at": "2026-12-25T10:30:12Z",
+      "draining_since": "2026-12-25T10:32:01Z",
+      "certificate_expires_at": "2026-12-26T11:00:00Z",
+      "revoked_at": null,
+      "active_attempt_id": "2de56085-fc82-4de6-a1be-60cec469e02f",
+      "advertised_routes": [
+        {
+          "project": "workspace",
+          "capability": "verify-dependencies",
+          "policy_revision": "4444444444444444444444444444444444444444444444444444444444444444",
+          "observed_at": "2026-12-25T10:30:12Z"
+        }
+      ]
+    }
+  ],
+  "next_after": "1a08944b-1678-461e-a1be-7c225e1b2322"
+}

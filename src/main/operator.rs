@@ -6,13 +6,40 @@
 // @spec docs/features/agent-traces.md
 // @feature tickets
 // @spec docs/features/tickets.md
+// @feature execution
+// @spec docs/features/execution.md
+// @feature hooks
+// @spec docs/features/hooks.md
+// @feature remote-connectivity
+// @spec docs/features/remote-connectivity.md
 use super::{
-    audit_cli, run_admin_command, run_memory_command, run_papercuts_command, run_query_command,
-    sos_cli, tickets_cli, traces_cli, Command,
+    audit_cli, hooks_cli, run_admin_command, run_configured, run_memory_command,
+    run_papercuts_command, run_query_command, sos_cli, tickets_cli, traces_cli, Cli, CliInvocation,
+    Command,
 };
 use anyhow::Result;
 use nexus::LoadedConfig;
 use std::path::Path;
+
+pub(super) async fn entry(cli: Cli) -> Result<()> {
+    match &cli.command {
+        Command::UpdateResume { snapshot } => {
+            nexus::runtime::daemon_control::resume(snapshot).await
+        }
+        Command::HookAgy => {
+            nexus::runtime::hooks::agy_hook(cli.config.as_deref()).await;
+            Ok(())
+        }
+        Command::Traces(traces_cli::TraceCliCommand::Schema) => traces_cli::print_schema(),
+        Command::Tickets(tickets_cli::TicketCliCommand::Schema) => tickets_cli::print_schema(),
+        Command::Execution(command) => command.run(),
+        Command::Hooks(command) if !matches!(command, hooks_cli::HookCommand::List { .. }) => {
+            command.run()
+        }
+        Command::Runner(command) => command.run().await,
+        _ => run_configured(CliInvocation::resolve(cli)?).await,
+    }
+}
 
 pub(super) async fn run(
     command: Command,
@@ -21,6 +48,9 @@ pub(super) async fn run(
     config: Option<&Path>,
 ) -> Result<()> {
     match command {
+        Command::Hooks(hooks_cli::HookCommand::List { after }) => {
+            hooks_cli::list(root, loaded, config, after).await
+        }
         Command::Memory { command } => run_memory_command(command, root, loaded).await,
         Command::Papercuts { command } => run_papercuts_command(command, root, loaded).await,
         Command::Sos { command } => sos_cli::run(command, root, loaded).await,

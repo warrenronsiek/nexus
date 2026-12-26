@@ -151,6 +151,10 @@ impl TicketLinkTarget {
             | Self::AuditRun { id: key }
             | Self::Eval { id: key }
             | Self::Ticket { id: key } => id(key),
+            Self::ExecutionRun { id } if id.is_nil() => {
+                Err(invalid("execution run ID is required"))
+            }
+            Self::ExecutionRun { .. } => Ok(()),
             Self::Work { subject } => id(subject.id()),
             Self::Delivery { subject } => id(&subject.id),
             Self::Trace { reference } => reference

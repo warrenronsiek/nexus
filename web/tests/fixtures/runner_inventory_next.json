@@ -1,0 +1,17 @@
+{
+  "ok": true,
+  "runners": [
+    {
+      "runner_id": "2e26ca49-ad93-4696-9a12-39081ec2c336",
+      "name": "Build queue worker",
+      "group": "development",
+      "state": "awaiting_contact",
+      "created_at": "2026-12-25T10:31:00Z",
+      "last_contact_at": null,
+      "draining_since": null,
+      "certificate_expires_at": null,
+      "revoked_at": null
+    }
+  ],
+  "next_after": null
+}

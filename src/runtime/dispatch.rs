@@ -1,3 +1,5 @@
+// @feature hooks
+// @spec docs/features/hooks.md
 // @feature runtime
 // @feature agent-memory
 // @feature papercuts
@@ -9,6 +11,7 @@
 // @spec docs/features/sos.md
 // @spec docs/features/coordination.md
 // @entrypoint handle
+mod execution_retention;
 use crate::coordination::api::{MemoryConsolidationReport, ServiceRequest, ServiceResponse};
 use crate::coordination::client_evidence::ClientFilesystemEvidence;
 use crate::coordination::{
@@ -36,6 +39,12 @@ enum FirstRun {
     AfterOnePeriod,
 }
 
+#[derive(Clone, Copy)]
+enum Schedule {
+    Detached,
+    Serial,
+}
+
 impl PeriodicMaintenance {
     pub(super) fn memory_consolidation(service: Arc<NexusService>) -> Option<Self> {
         let seconds = service.memory_schedule_seconds()?;
@@ -43,6 +52,7 @@ impl PeriodicMaintenance {
             service,
             Duration::from_secs(seconds),
             FirstRun::AfterOnePeriod,
+            Schedule::Detached,
             |service| {
                 let _ = service.consolidate_memories();
             },
@@ -56,8 +66,21 @@ impl PeriodicMaintenance {
             service,
             Duration::from_secs(seconds),
             FirstRun::Immediately,
+            Schedule::Detached,
             |service| {
                 let _ = service.end_stale_conflicts();
+            },
+        )
+    }
+
+    pub(super) fn papercut_hook_consumer(service: Arc<NexusService>) -> Self {
+        Self::start(
+            service,
+            Duration::from_secs(1),
+            FirstRun::Immediately,
+            Schedule::Serial,
+            |service| {
+                let _ = service.consume_papercut_hooks();
             },
         )
     }
@@ -66,6 +89,7 @@ impl PeriodicMaintenance {
         service: Arc<NexusService>,
         period: Duration,
         first_run: FirstRun,
+        schedule: Schedule,
         work: fn(&NexusService),
     ) -> Self {
         Self(tokio::spawn(async move {
@@ -79,7 +103,10 @@ impl PeriodicMaintenance {
             loop {
                 interval.tick().await;
                 let service = service.clone();
-                drop(tokio::task::spawn_blocking(move || work(&service)));
+                let task = tokio::task::spawn_blocking(move || work(&service));
+                if matches!(schedule, Schedule::Serial) {
+                    let _ = task.await;
+                }
             }
         }))
     }

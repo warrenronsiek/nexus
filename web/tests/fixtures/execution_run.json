@@ -1,0 +1,95 @@
+{
+  "ok": true,
+  "run": {
+    "id": "bf99475a-208f-457a-a35b-cb4e3d14223b",
+    "project_id": "fixture-project",
+    "hook_id": "dependency-validation",
+    "hook_revision": "fixture-revision",
+    "source": "papercut.upvote_count_changed",
+    "papercut_firing": {
+      "subject_id": "fixture-papercut",
+      "revision": "recorded-condition-revision",
+      "transition_id": "fixture-count-change",
+      "occurred_at": "2026-12-25T11:55:00Z",
+      "threshold": 10,
+      "previous_count": 9,
+      "current_count": 12
+    },
+    "event": {
+      "fingerprint": "fixture-event-fingerprint",
+      "replay_of": "d32e4549-c211-4d6f-96f3-cc63e887ddf3"
+    },
+    "created_at": "2026-12-25T12:00:00Z",
+    "deadline": "2026-12-25T12:05:00Z",
+    "delivery_evidence": [
+      {
+        "subject": {
+          "kind": "deployment",
+          "id": "fixture-staging-deployment"
+        },
+        "current_state": "failed",
+        "linked_at": "2026-12-25T12:08:00Z"
+      }
+    ],
+    "actions": [
+      {
+        "id": "1be7075f-a1ca-497c-b75a-77f051042f14",
+        "ordinal": 0,
+        "project": "workspace",
+        "capability": "validate",
+        "policy_revision": "fixture-policy",
+        "state": "succeeded",
+        "attempt": {
+          "id": "56dea815-4f0c-405e-b41c-28f8469be007",
+          "runner": "fixture-runner",
+          "leased_at": "2026-12-25T12:00:05Z",
+          "expires_at": "2026-12-25T12:01:05Z",
+          "started_at": "2026-12-25T12:00:06Z",
+          "finished_at": "2026-12-25T12:00:10Z",
+          "result": "succeeded",
+          "evidence": {
+            "result": "succeeded",
+            "exit_code": 0,
+            "timed_out": false,
+            "output_truncated": false,
+            "output": {
+              "verified": true
+            }
+          }
+        }
+      }
+    ],
+    "transitions": [
+      {
+        "ordinal": 1,
+        "job_id": null,
+        "attempt_id": null,
+        "kind": "accepted",
+        "occurred_at": "2026-12-25T12:00:00Z"
+      },
+      {
+        "ordinal": 2,
+        "job_id": "1be7075f-a1ca-497c-b75a-77f051042f14",
+        "attempt_id": null,
+        "kind": "queued",
+        "occurred_at": "2026-12-25T12:00:00Z"
+      },
+      {
+        "ordinal": 3,
+        "job_id": "1be7075f-a1ca-497c-b75a-77f051042f14",
+        "attempt_id": "56dea815-4f0c-405e-b41c-28f8469be007",
+        "kind": "succeeded",
+        "occurred_at": "2026-12-25T12:00:10Z"
+      }
+    ],
+    "work_evidence": {
+      "subjects": [
+        {
+          "scope": "session",
+          "id": "hook-verification-work"
+        }
+      ],
+      "truncated": false
+    }
+  }
+}

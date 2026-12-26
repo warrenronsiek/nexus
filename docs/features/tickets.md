@@ -99,3 +99,8 @@ project-bound reads. The bundled [Tickets skill](../../skills/nexus-tickets/SKIL
 is installed by `nexus setup` and available as the `nexus://skills/nexus-tickets`
 MCP resource. The [setup instructions](../../skills/nexus-setup/references/agent-instructions.md)
 show how to add ticket intake to repositories' existing agent guidance.
+
+A ticket can link to an existing execution run with the target
+`{"kind":"execution_run","id":"RUN_UUID"}`. The run must belong to the
+ticket's project. The Hooks run detail shows related tickets through the
+same project-scoped backlink reader.

@@ -136,7 +136,7 @@ fn session_history_reads_are_closed_project_scoped_browser_kinds() {
     let prepare = |envelope: serde_json::Value| {
         serde_json::from_value::<read::ReadEnvelope>(envelope)
             .map_err(anyhow::Error::from)
-            .and_then(|envelope| envelope.prepare(false))
+            .and_then(|envelope| envelope.prepare(ContentPolicy::default()))
     };
     let (timeline, project) = prepare(serde_json::json!({
         "project_id": " project-a ",
@@ -179,7 +179,12 @@ fn application_trace_reads_are_closed_project_scoped_and_content_is_opt_in() {
             serde_json::json!({"project_id": project, "query": query}),
         )
         .map_err(anyhow::Error::from)
-        .and_then(|envelope| envelope.prepare(trace_content))
+        .and_then(|envelope| {
+            envelope.prepare(ContentPolicy {
+                traces: trace_content,
+                ..ContentPolicy::default()
+            })
+        })
     };
     let query = serde_json::json!({
         "kind": "trace_get", "application_id": "mail", "environment": "production",
@@ -211,7 +216,50 @@ fn prepare_read(
     serde_json::from_value::<read::ReadEnvelope>(
         serde_json::json!({"project_id":project,"query":query}),
     )
-    .and_then(|request| request.prepare(false).map_err(serde::de::Error::custom))
+    .and_then(|request| {
+        request
+            .prepare(ContentPolicy::default())
+            .map_err(serde::de::Error::custom)
+    })
+}
+
+#[test]
+fn browser_execution_content_requires_an_explicit_server_opt_in() {
+    let attempt_id = uuid::Uuid::new_v4();
+    let input = serde_json::json!({"kind":"execution_logs", "attempt_id":attempt_id, "after":2});
+    assert!(prepare_read(input.clone(), Some("project-a")).is_err());
+    assert!(prepare_read(serde_json::json!({"kind":"execution_runs"}), None).is_err());
+    assert!(prepare_read(
+        serde_json::json!({"kind":"execution_cancel"}),
+        Some("project-a")
+    )
+    .is_err());
+    let envelope = serde_json::from_value::<read::ReadEnvelope>(serde_json::json!({
+        "project_id":"project-a", "query":input
+    }))
+    .unwrap();
+    let (request, project) = envelope
+        .prepare(ContentPolicy {
+            execution: true,
+            ..ContentPolicy::default()
+        })
+        .unwrap();
+    assert_eq!(project.as_deref(), Some("project-a"));
+    assert!(
+        matches!(request, ServiceRequest::Execution(read) if matches!(read.query,
+        crate::coordination::api::ExecutionQuery::Logs { attempt_id: id, after: Some(2) } if id == attempt_id))
+    );
+}
+
+#[test]
+fn hook_subscriptions_require_a_project_and_reject_mutation_selectors() {
+    let query = serde_json::json!({"kind":"hook_subscriptions","after":"fixture"});
+    assert!(prepare_read(query.clone(), Some("project-a")).is_ok());
+    assert!(prepare_read(query, None).is_err());
+    let injected =
+        serde_json::json!({"kind":"hook_subscriptions","after":"fixture","enabled":false});
+    assert!(prepare_read(injected, Some("project-a")).is_err());
+    assert!(prepare_read(serde_json::json!({"kind":"hook_apply"}), Some("project-a")).is_err());
 }
 
 #[test]
@@ -232,6 +280,25 @@ fn audit_browser_reads_are_scoped_and_closed() {
         Some("audit")
     )
     .is_err());
+}
+
+#[test]
+fn runner_inventory_is_project_scoped_and_has_no_browser_mutations() {
+    let cursor = "1a08944b-1678-461e-a1be-7c225e1b2322";
+    let query = serde_json::json!({"kind":"runner_inventory","after":cursor});
+    let (request, project) = prepare_read(query.clone(), Some("project-a")).unwrap();
+    assert_eq!(project.as_deref(), Some("project-a"));
+    assert!(
+        matches!(request, ServiceRequest::Runners(query) if query.after.unwrap().to_string() == cursor)
+    );
+    assert!(prepare_read(query, None).is_err());
+    for query in [
+        serde_json::json!({"kind":"runner_inventory", "after":"invalid"}),
+        serde_json::json!({"kind":"runner_inventory", "project_id":"unrelated"}),
+        serde_json::json!({"kind":"runner_drain", "runner_id":cursor}),
+    ] {
+        assert!(prepare_read(query, Some("project-a")).is_err());
+    }
 }
 
 #[test]

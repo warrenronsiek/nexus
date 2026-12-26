@@ -2,6 +2,8 @@
 // @feature observability-ui
 // @spec docs/features/runtime.md
 // @spec docs/features/observability-ui.md
+// @feature execution
+// @spec docs/features/execution.md
 // @entrypoint serve_browser_listener
 // @boundary browser-http: separate cookie authentication and closed reads never expose agent commands.
 mod auth;
@@ -32,22 +34,48 @@ use tokio::sync::Semaphore;
 pub struct BrowserConfig {
     credentials: Option<credentials::Credentials>,
     origin: origin::BrowserOrigin,
-    allow_trace_content: bool,
+    content: ContentPolicy,
 }
+
+#[derive(Clone, Copy, Default)]
+struct ContentPolicy {
+    traces: bool,
+    execution: bool,
+}
+
+impl ContentPolicy {
+    fn check_execution_query(self, query: &crate::coordination::api::ExecutionQuery) -> Result<()> {
+        use crate::coordination::api::ExecutionQuery;
+        match query {
+            ExecutionQuery::Logs { .. } if !self.execution => {
+                anyhow::bail!("browser execution content is disabled")
+            }
+            ExecutionQuery::HookDraft { .. } => {
+                anyhow::bail!("hook draft validation is available through the service API")
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
 impl BrowserConfig {
     pub fn load(path: &Path, public_origin: Option<&str>) -> Result<Self> {
         Ok(Self {
             credentials: credentials::Credentials::load(path)?,
             origin: origin::BrowserOrigin::parse(public_origin)?,
-            allow_trace_content: std::env::var("NEXUS_TRACE_BROWSER_CONTENT")
-                .is_ok_and(|value| value == "1"),
+            content: ContentPolicy {
+                traces: std::env::var("NEXUS_TRACE_BROWSER_CONTENT")
+                    .is_ok_and(|value| value == "1"),
+                execution: std::env::var("NEXUS_EXECUTION_BROWSER_CONTENT")
+                    .is_ok_and(|value| value == "1"),
+            },
         })
     }
     pub fn disabled() -> Self {
         Self {
             credentials: None,
             origin: origin::BrowserOrigin::Loopback,
-            allow_trace_content: false,
+            content: ContentPolicy::default(),
         }
     }
     pub fn configured(&self) -> bool {
@@ -94,7 +122,7 @@ struct BrowserState {
     origin: origin::BrowserOrigin,
     dispatcher: ReadDispatcher,
     project_scope: scope::ProjectScope,
-    allow_trace_content: bool,
+    content: ContentPolicy,
     requests: Arc<Semaphore>,
 }
 fn router(
@@ -107,7 +135,7 @@ fn router(
         origin: config.origin,
         dispatcher,
         project_scope,
-        allow_trace_content: config.allow_trace_content,
+        content: config.content,
         requests: Arc::new(Semaphore::new(16)),
     });
     Router::new()

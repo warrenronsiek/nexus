@@ -1,3 +1,5 @@
+// @feature hooks
+// @spec docs/features/hooks.md
 // @feature papercuts
 // @feature persistence
 // @spec docs/features/papercuts.md
@@ -15,8 +17,12 @@ use super::records::{
     PapercutUpvoteRow, MAX_TEXT_BYTES, MAX_TITLE_BYTES,
 };
 use super::registry;
+use crate::hooks::PapercutTransition;
 use crate::papercuts::{Papercut, PapercutActor, PapercutReportResult, PapercutUpvote};
 use crate::persistence::backend::DbConnection;
+use crate::persistence::hooks::{
+    count_papercut_votes, publish_papercut_transition, records_papercut_changes,
+};
 use anyhow::{Context, Result};
 use chrono::Utc;
 use diesel::prelude::*;
@@ -349,7 +355,31 @@ fn append_occurrence(connection: &mut DbConnection, write: OccurrenceWrite<'_>) 
         event_kind,
         payload,
     )?;
+    publish_occurrence(connection, &write, &upvote_id)?;
     Ok(upvote_id)
+}
+
+fn publish_occurrence(
+    connection: &mut DbConnection,
+    write: &OccurrenceWrite<'_>,
+    id: &str,
+) -> Result<()> {
+    if records_papercut_changes(connection, write.project_id)? {
+        let current = count_papercut_votes(connection, write.project_id, &write.canonical.id)?;
+        publish_papercut_transition(
+            connection,
+            PapercutTransition {
+                transition_id: id.into(),
+                project_id: write.project_id.into(),
+                papercut_id: write.canonical.id.clone(),
+                previous_upvote_count: current
+                    .checked_sub(1)
+                    .context("papercut occurrence is missing its vote")?,
+                upvote_count: current,
+            },
+        )?;
+    }
+    Ok(())
 }
 
 fn insert_papercut(

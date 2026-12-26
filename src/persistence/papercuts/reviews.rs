@@ -1,3 +1,5 @@
+// @feature hooks
+// @spec docs/features/hooks.md
 // @feature papercuts
 // @feature persistence
 // @spec docs/features/papercuts.md
@@ -329,7 +331,7 @@ fn consolidate_transaction(
 ) -> Result<()> {
     let plan = plan_consolidation(connection, &write)?;
     reopen_papercut(connection, &plan.target, write.actor, write.now)?;
-    apply_consolidation(connection, &plan.source, &plan.target, write.now)?;
+    merge_votes(connection, &plan, write.now)?;
     append_event(
         connection,
         write.project_id,
@@ -342,6 +344,34 @@ fn consolidate_transaction(
             "actor": write.actor,
         }),
     )?;
+    Ok(())
+}
+
+fn merge_votes(connection: &mut DbConnection, plan: &MergePlan, now: &str) -> Result<()> {
+    use crate::persistence::hooks::{
+        count_papercut_votes, publish_papercut_transition, records_papercut_changes,
+    };
+    let project = &plan.target.project_id;
+    let target = &plan.target.id;
+    let prior = records_papercut_changes(connection, project)?
+        .then(|| count_papercut_votes(connection, project, target))
+        .transpose()?;
+    apply_consolidation(connection, &plan.source, &plan.target, now)?;
+    if let Some(previous_upvote_count) = prior {
+        let upvote_count = count_papercut_votes(connection, project, target)?;
+        if previous_upvote_count != upvote_count {
+            publish_papercut_transition(
+                connection,
+                crate::hooks::PapercutTransition {
+                    transition_id: uuid::Uuid::new_v4().to_string(),
+                    project_id: project.clone(),
+                    papercut_id: target.clone(),
+                    previous_upvote_count,
+                    upvote_count,
+                },
+            )?;
+        }
+    }
     Ok(())
 }
 

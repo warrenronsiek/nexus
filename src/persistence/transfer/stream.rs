@@ -1,5 +1,11 @@
+// @feature hooks
+// @spec docs/features/hooks.md
+// @feature remote-connectivity
+// @spec docs/features/remote-connectivity.md
 // @feature tickets
 // @spec docs/features/tickets.md
+// @feature execution
+// @spec docs/features/execution.md
 // @feature agent-traces
 // @spec docs/features/agent-traces.md
 // @feature audit-registry
@@ -18,16 +24,29 @@
 use super::super::agent_traces::{BatchRow as TraceBatchRow, EventRow as TraceEventRow};
 use super::super::backend::DbConnection;
 use super::super::code_map::CodeMapSnapshotRow;
+use super::super::execution::{
+    AttemptRow, CancellationRow, DeliveryLinkRow, EventReceiptRow, EvidenceRow, JobRow, RunRow,
+    TransitionRow,
+};
+use super::super::hooks::{
+    FiringRow as HookFiringRow, RevisionRow as HookRevisionRow,
+    SubscriptionRow as HookSubscriptionRow,
+};
 use super::super::schema::{
     advisories, analytics_actions, analytics_calls, analytics_categories, analytics_exposures,
     analytics_resources, analytics_revisions, audit_records, capability_uses, claims,
     code_map_snapshots, concern_observations, conflicts, database_imports, delivery_observations,
     delivery_watches, eval_blob_chunks, eval_blobs, eval_dimensions, eval_links, eval_records,
-    events, memory_activations, memory_compaction_attempts, memory_compaction_queue,
+    events, execution_attempts, execution_cancellations, execution_delivery_links,
+    execution_event_receipts, execution_evidence, execution_jobs, execution_runs,
+    execution_transitions, memory_activations, memory_compaction_attempts, memory_compaction_queue,
     memory_entries, memory_frontier_snapshots, memory_spaces, memory_summaries,
     papercut_duplicate_reviews, papercut_review_attempts, papercut_upvotes, papercuts, sessions,
     sos_issue_lifecycle, sos_issues, sos_reports, sos_triage_attempts, ticket_entries,
     ticket_features, ticket_links, ticket_records, trace_batches, trace_events, work_observations,
+};
+use super::super::schema::{
+    papercut_hook_firings, papercut_hook_revisions, papercut_hook_subscriptions,
 };
 use super::super::tickets::{EntryRow, FeatureRow, LinkRow, TicketRow};
 use super::super::Store;
@@ -85,7 +104,7 @@ fn sync_event_identity(connection: &mut DbConnection, imported_max: i64) -> Resu
     Ok(())
 }
 
-const FORMAT_VERSION: i32 = 11;
+const FORMAT_VERSION: i32 = 23;
 const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 const MAX_RECORD_BYTES: usize = 8 * 1024 * 1024;
 
@@ -139,7 +158,7 @@ macro_rules! batches {
                     return Ok(true);
                 }
             )+
-            Ok(false)
+            super::super::runner_identity::has_runner_identity_state(connection)
         }
         const TABLE_COUNT: usize = [$(stringify!($table)),+].len();
     }
@@ -218,6 +237,17 @@ batches! {
     41: TicketEntries(EntryRow) => ticket_entries, (ticket_entries::project_id.asc(), ticket_entries::ticket_id.asc(), ticket_entries::ordinal.asc());
     42: TicketFeatures(FeatureRow) => ticket_features, (ticket_features::project_id.asc(), ticket_features::ticket_id.asc(), ticket_features::repository.asc(), ticket_features::key.asc());
     43: TicketLinks(LinkRow) => ticket_links, (ticket_links::project_id.asc(), ticket_links::id.asc());
+    44: ExecutionRuns(RunRow) => execution_runs, (execution_runs::project_id.asc(), execution_runs::id.asc());
+    45: ExecutionJobs(JobRow) => execution_jobs, (execution_jobs::project_id.asc(), execution_jobs::id.asc());
+    46: ExecutionAttempts(AttemptRow) => execution_attempts, (execution_attempts::project_id.asc(), execution_attempts::id.asc());
+    47: PapercutHookRevisions(HookRevisionRow) => papercut_hook_revisions, (papercut_hook_revisions::project_id.asc(), papercut_hook_revisions::hook_id.asc(), papercut_hook_revisions::revision.asc());
+    48: PapercutHookSubscriptions(HookSubscriptionRow) => papercut_hook_subscriptions, (papercut_hook_subscriptions::project_id.asc(), papercut_hook_subscriptions::hook_id.asc());
+    49: PapercutHookFirings(HookFiringRow) => papercut_hook_firings, (papercut_hook_firings::project_id.asc(), papercut_hook_firings::hook_id.asc(), papercut_hook_firings::threshold.asc(), papercut_hook_firings::subject_id.asc());
+    50: ExecutionCancellations(CancellationRow) => execution_cancellations, (execution_cancellations::project_id.asc(), execution_cancellations::run_id.asc());
+    51: ExecutionEvidence(EvidenceRow) => execution_evidence, (execution_evidence::project_id.asc(), execution_evidence::attempt_id.asc());
+    52: ExecutionEventReceipts(EventReceiptRow) => execution_event_receipts, (execution_event_receipts::project_id.asc(), execution_event_receipts::run_id.asc());
+    53: ExecutionDeliveryLinks(DeliveryLinkRow) => execution_delivery_links, (execution_delivery_links::project_id.asc(), execution_delivery_links::run_id.asc(), execution_delivery_links::delivery_kind.asc(), execution_delivery_links::delivery_id.asc());
+    54: ExecutionTransitions(TransitionRow) => execution_transitions, (execution_transitions::project_id.asc(), execution_transitions::run_id.asc(), execution_transitions::ordinal.asc());
 }
 
 #[derive(Serialize, Deserialize)]
@@ -370,6 +400,7 @@ fn import_new_target(
         bail!("target database is not empty; refusing to merge a SQLite snapshot");
     }
     let manifest = import(connection, BufReader::new(source.file))?;
+    super::super::execution::purge_terminal_inputs(connection)?;
     record_import(connection, manifest, source.digest)
 }
 
@@ -567,17 +598,35 @@ fn export_papercut(
 mod tests;
 
 fn format_tables(version: i32) -> Result<usize> {
-    Ok(match version {
-        2 => 21,
-        3 => 27,
-        4 => 32,
-        5 => 33,
-        6 => 34,
-        7 => 35,
-        8 => 37,
-        9 => 38,
-        10 => 40,
-        FORMAT_VERSION => TABLE_COUNT,
-        _ => bail!("unsupported portable stream version"),
-    })
+    const TABLES_BY_VERSION: [usize; FORMAT_VERSION as usize + 1] = [
+        0,
+        0,
+        21,
+        27,
+        32,
+        33,
+        34,
+        35,
+        37,
+        38,
+        40,
+        44,
+        47,
+        50,
+        51,
+        52,
+        52,
+        53,
+        53,
+        53,
+        54,
+        55,
+        55,
+        TABLE_COUNT,
+    ];
+    usize::try_from(version)
+        .ok()
+        .and_then(|index| TABLES_BY_VERSION.get(index).copied())
+        .filter(|tables| *tables > 0)
+        .context("unsupported portable stream version")
 }
