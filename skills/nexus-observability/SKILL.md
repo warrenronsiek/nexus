@@ -1,6 +1,6 @@
 ---
 name: nexus-observability
-description: Inspect Nexus coordination, work history, tickets, delivery, audits, evaluations, code concerns, usage, application traces, memory, Papercuts, and SOS in the authenticated read-only browser. Find the right view, scope its history, and interpret recorded evidence.
+description: Inspect Nexus coordination, work history, tickets, hooks, delivery, audits, evaluations, code concerns, usage, application traces, memory, Papercuts, and SOS in the authenticated read-only browser. Find the right view, scope its history, and interpret recorded evidence.
 ---
 
 # Inspect Nexus evidence in the browser
@@ -44,6 +44,7 @@ when the producer observed it.
 | --- | --- |
 | Which sessions overlapped, and what were agents told? | Coordination → session picker → conversation of overlaps and messages |
 | What was requested, and what evidence resulted? | Tickets → search by text or repository and feature → request, plan, and dated entries |
+| Which condition triggered a run? | Hooks → Definitions → select a hook → run → original firing and action evidence |
 | Who shepherds this release and who implemented its changes? | Pull requests → registered PR → original contributions, rollout attempts, and remediation evidence |
 | Which controls ran, with what results and follow-up? | Audits → control, date, or result → exact pinned run and evidence |
 | What kinds of work do tools perform? | Tools → Activities → expand an activity → commands and runs over time |
@@ -71,6 +72,12 @@ tags lead to other tickets in that area. Open evidence links or use the
 displayed record ID to look it up. Supported record detail views show
 **Linked tickets** with links to the citing ticket or exact entry. To record an
 assignment or update its evidence, use the [Tickets skill](../nexus-tickets/SKILL.md).
+
+**Hooks** shows the current subscription in Definitions and the original
+condition and observed facts in each run's firing receipt. Check the previous
+and current counts or the elapsed time, then open the subject link when
+available. The ordered actions show what progressed after the firing.
+Use [nexus-hooks](../nexus-hooks/SKILL.md) to validate a proposed rule.
 
 **Work history** lists harness sessions with recorded work. Before selecting a
 session, Where time goes shows average or total elapsed time by activity kind

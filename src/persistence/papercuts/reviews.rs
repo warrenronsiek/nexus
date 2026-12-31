@@ -17,10 +17,12 @@ use super::records::{
     NewPapercutReviewAttempt, PapercutRow, MAX_METADATA_BYTES, MAX_TEXT_BYTES,
 };
 use super::{PapercutDuplicateProposal, PapercutReviewAttemptRecord};
+use crate::hooks::{DomainEvent, DomainFact};
 use crate::papercuts::{
     DuplicateReview, PapercutActor, PapercutReviewAttemptOutcome, PapercutReviewDecision,
 };
 use crate::persistence::backend::DbConnection;
+use crate::persistence::hooks::publish;
 use anyhow::{bail, Context, Result};
 use chrono::Utc;
 use diesel::prelude::*;
@@ -255,6 +257,14 @@ fn insert_duplicate_review(
             "reporter_session_id": source.creator_session_id,
         }),
     )?;
+    publish(
+        connection,
+        write.input.project_id,
+        DomainFact::new(DomainEvent::PapercutChanged, &source.id)
+            .record(&id)
+            .state("duplicate_proposed")
+            .at(write.now.parse()?),
+    )?;
     Ok(id)
 }
 
@@ -322,7 +332,14 @@ fn finish_review(
             "response": write.response,
         }),
     )?;
-    Ok(())
+    publish(
+        connection,
+        &review.project_id,
+        DomainFact::new(DomainEvent::PapercutChanged, &review.papercut_id)
+            .record(&review.id)
+            .state(status)
+            .at(write.now.parse()?),
+    )
 }
 
 fn consolidate_transaction(
@@ -344,7 +361,14 @@ fn consolidate_transaction(
             "actor": write.actor,
         }),
     )?;
-    Ok(())
+    publish(
+        connection,
+        write.project_id,
+        DomainFact::new(DomainEvent::PapercutChanged, &plan.target.id)
+            .record(&plan.source.id)
+            .state("consolidated")
+            .at(write.now.parse()?),
+    )
 }
 
 fn merge_votes(connection: &mut DbConnection, plan: &MergePlan, now: &str) -> Result<()> {
@@ -451,6 +475,14 @@ fn record_attempt_transaction(
             "detail": write.detail,
             "config_hash": write.config_hash,
         }),
+    )?;
+    publish(
+        connection,
+        write.input.project_id,
+        DomainFact::new(DomainEvent::PapercutChanged, write.input.papercut_id)
+            .record(&attempt_id)
+            .state(&outcome)
+            .at(write.now.parse()?),
     )
 }
 

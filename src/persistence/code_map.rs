@@ -1,4 +1,6 @@
 // @feature code-map
+// @feature hooks
+// @spec docs/features/hooks.md
 // @feature persistence
 // @spec docs/features/code-map.md
 // @spec docs/features/persistence.md
@@ -7,6 +9,7 @@
 use super::{backend::DbConnection, schema::code_map_snapshots as s, Store};
 use crate::code_concerns::ConcernRejection;
 use crate::code_map::*;
+use crate::hooks::{DomainEvent, DomainFact};
 use anyhow::{ensure, Result};
 use chrono::SecondsFormat;
 use diesel::prelude::*;
@@ -68,24 +71,26 @@ impl Store {
     ) -> Result<bool> {
         let row = CodeMapSnapshotRow::new(project, reporter, snapshot)
             .map_err(|error| ConcernRejection::Invalid(error.to_string()))?;
-        let inserted = diesel::insert_into(s::table)
-            .values(&row)
-            .on_conflict((s::project_id, s::id))
-            .do_nothing()
-            .execute(&mut self.connection)?;
-        if inserted == 1 {
-            return Ok(true);
-        }
-        let saved = s::table
-            .find((project, &snapshot.id))
-            .select(s::payload_json)
-            .first::<String>(&mut self.connection)?;
-        if saved != row.payload_json {
-            return Err(
-                ConcernRejection::Conflict("code map snapshot ID already exists".into()).into(),
-            );
-        }
-        Ok(false)
+        self.transaction(|connection| {
+            let inserted = diesel::insert_into(s::table)
+                .values(&row)
+                .on_conflict((s::project_id, s::id))
+                .do_nothing()
+                .execute(connection)?;
+            if inserted == 1 {
+                let measure = crate::identity::stable_id(&[&snapshot.producer, &snapshot.measure]);
+                super::hooks::publish(
+                    connection,
+                    project,
+                    DomainFact::new(DomainEvent::CodeMapPublished, &measure)
+                        .record(&snapshot.id)
+                        .state("published")
+                        .at(snapshot.observed_at),
+                )?;
+                return Ok(true);
+            }
+            replay_snapshot(connection, &row)
+        })
     }
 
     pub fn code_map(&mut self, project: &str, query: &MapQuery) -> Result<MapView> {
@@ -105,6 +110,19 @@ impl Store {
         project_points(&mut view, &points, query.bucket.as_deref())?;
         Ok(view)
     }
+}
+
+fn replay_snapshot(connection: &mut DbConnection, row: &CodeMapSnapshotRow) -> Result<bool> {
+    let saved = s::table
+        .find((&row.project_id, &row.id))
+        .select(s::payload_json)
+        .first::<String>(connection)?;
+    if saved != row.payload_json {
+        return Err(
+            ConcernRejection::Conflict("code map snapshot ID already exists".into()).into(),
+        );
+    }
+    Ok(false)
 }
 
 fn select_dimension(view: &mut MapView, preferred: Option<&str>, points: &[MapPoint]) {

@@ -2,14 +2,17 @@
 // @spec docs/features/hooks.md
 // @feature persistence
 // @spec docs/features/persistence.md
-// @entrypoint Store::consume_papercut_hook_batch
+// @entrypoint Store::consume_internal_hook_batch
 // @boundary committed-event-json: decode only the bounded, service-owned transition kind.
 mod cooldown;
 mod firing;
+mod pending;
 mod rows;
 mod subscription_reads;
+#[cfg(test)]
+mod tests;
 
-pub(super) use rows::{FiringRow, RevisionRow, SubscriptionRow};
+pub(super) use rows::{CounterRow, FiringRow, RevisionRow, SubscriptionRow, TimerRow};
 
 use super::{
     backend::DbConnection,
@@ -22,8 +25,11 @@ use super::{
     transaction::{transaction, TransactionMode},
     Store,
 };
-use crate::hooks::{PapercutHookRegistration, PapercutTransition, PAPERCUT_TRANSITION_KIND};
-use anyhow::Result;
+use crate::hooks::{
+    Condition, CountField, DomainEvent, DomainFact, DomainTransition, InternalHookRegistration,
+    PapercutTransition, PAPERCUT_TRANSITION_KIND,
+};
+use anyhow::{ensure, Result};
 use chrono::{DateTime, TimeDelta, Utc};
 use diesel::{
     dsl::{exists, max},
@@ -33,13 +39,44 @@ use diesel::{
 const MAX_TRANSITIONS_PER_BATCH: i64 = 8;
 const QUEUE_RETRY_SECONDS: i64 = 5;
 
+pub(super) fn publish(
+    connection: &mut DbConnection,
+    project: &str,
+    fact: DomainFact,
+) -> Result<()> {
+    if listening(connection, project, fact.event)? {
+        publish_subscribed(connection, project, fact)?;
+    }
+    Ok(())
+}
+
+pub(super) fn publish_subscribed(
+    connection: &mut DbConnection,
+    project: &str,
+    fact: DomainFact,
+) -> Result<()> {
+    let event = fact.event;
+    let transition = DomainTransition::new(project, fact);
+    transition.validate(event)?;
+    append_event(connection, project, None, event.storage_kind(), transition)
+}
+
 pub(super) fn records_papercut_changes(
     connection: &mut DbConnection,
     project: &str,
 ) -> Result<bool> {
+    listening(connection, project, DomainEvent::PapercutUpvoteCountChanged)
+}
+
+pub(super) fn listening(
+    connection: &mut DbConnection,
+    project: &str,
+    event: DomainEvent,
+) -> Result<bool> {
     Ok(diesel::select(exists(
         subscriptions::table
             .filter(subscriptions::project_id.eq(project))
+            .filter(subscriptions::event_kind.eq(event.storage_kind()))
             .filter(subscriptions::enabled),
     ))
     .get_result(connection)?)
@@ -72,7 +109,11 @@ pub(super) fn publish_papercut_transition(
 }
 
 impl Store {
-    pub fn install_papercut_hook(&mut self, hook: &PapercutHookRegistration) -> Result<()> {
+    pub fn install_papercut_hook(&mut self, hook: &InternalHookRegistration) -> Result<()> {
+        self.install_internal_hook(hook)
+    }
+
+    pub fn install_internal_hook(&mut self, hook: &InternalHookRegistration) -> Result<()> {
         let definition = serde_json::to_string(hook)?;
         transaction(
             &mut self.connection,
@@ -82,6 +123,10 @@ impl Store {
     }
 
     pub fn consume_papercut_hook_batch(&mut self, now: DateTime<Utc>) -> Result<usize> {
+        self.consume_internal_hook_batch(now)
+    }
+
+    pub fn consume_internal_hook_batch(&mut self, now: DateTime<Utc>) -> Result<usize> {
         let instant = execution::timestamp(now);
         let Some(subscription) = due_subscription(&mut self.connection, &instant)? else {
             return Ok(0);
@@ -108,7 +153,7 @@ impl Store {
 
 fn install(
     connection: &mut DbConnection,
-    hook: &PapercutHookRegistration,
+    hook: &InternalHookRegistration,
     definition: &str,
 ) -> Result<()> {
     let key = (&hook.project_id, &hook.hook_id);
@@ -125,9 +170,10 @@ fn install(
 
 fn upsert_subscription(
     connection: &mut DbConnection,
-    hook: &PapercutHookRegistration,
+    hook: &InternalHookRegistration,
     definition: &str,
 ) -> Result<()> {
+    pending::reset(connection, hook)?;
     let watermark = events::table
         .filter(events::project_id.eq(&hook.project_id))
         .select(max(events::id))
@@ -146,8 +192,10 @@ fn upsert_subscription(
         .set((
             subscriptions::revision.eq(&hook.revision),
             subscriptions::enabled.eq(hook.enabled),
+            subscriptions::event_kind.eq(hook.event.storage_kind()),
             subscriptions::cursor.eq(watermark),
             subscriptions::retry_after.eq(None::<String>),
+            subscriptions::served_at.eq(None::<String>),
         ))
         .execute(connection)?;
     Ok(())
@@ -159,8 +207,13 @@ fn due_subscription(
 ) -> QueryResult<Option<SubscriptionRow>> {
     let next_transition = events::table
         .filter(events::project_id.eq(subscriptions::project_id))
-        .filter(events::kind.eq(PAPERCUT_TRANSITION_KIND))
+        .filter(events::kind.eq(subscriptions::event_kind))
         .filter(events::id.gt(subscriptions::cursor));
+    use super::schema::hook_timers as timers;
+    let due = timers::table
+        .filter(timers::project_id.eq(subscriptions::project_id))
+        .filter(timers::hook_id.eq(subscriptions::hook_id))
+        .filter(timers::due_at.le(instant));
     subscriptions::table
         .filter(subscriptions::enabled)
         .filter(
@@ -168,8 +221,10 @@ fn due_subscription(
                 .is_null()
                 .or(subscriptions::retry_after.le(instant)),
         )
-        .filter(exists(next_transition))
+        .filter(exists(next_transition).or(exists(due)))
         .order((
+            subscriptions::served_at.is_not_null(),
+            subscriptions::served_at,
             subscriptions::cursor,
             subscriptions::project_id,
             subscriptions::hook_id,
@@ -185,7 +240,7 @@ fn consume(
     now: DateTime<Utc>,
 ) -> Result<usize> {
     let hook = load_definition(connection, subscription)?;
-    let events = load_transitions(connection, subscription)?;
+    let (timers, events) = load_transitions(connection, subscription, now)?;
     let mut fired = 0;
     let mut cursor = subscription.cursor;
     let mut retry_at = None;
@@ -193,7 +248,11 @@ fn consume(
         match evaluate(connection, &hook, &transition, now)? {
             Evaluation::Processed { matched } => {
                 fired += usize::from(matched);
-                cursor = transition.id;
+                if timers {
+                    pending::remove(connection, &hook, transition.id)?;
+                } else {
+                    cursor = transition.id;
+                }
             }
             Evaluation::RetryAt(instant) => {
                 retry_at = Some(instant);
@@ -201,14 +260,14 @@ fn consume(
             }
         }
     }
-    save_cursor(connection, subscription, cursor, retry_at)?;
+    save_cursor(connection, subscription, cursor, retry_at, now)?;
     Ok(fired)
 }
 
 fn load_definition(
     connection: &mut DbConnection,
     subscription: &SubscriptionRow,
-) -> Result<PapercutHookRegistration> {
+) -> Result<InternalHookRegistration> {
     let definition: String = revisions::table
         .find((
             &subscription.project_id,
@@ -217,7 +276,12 @@ fn load_definition(
         ))
         .select(revisions::definition)
         .first(connection)?;
-    Ok(serde_json::from_str(&definition)?)
+    let hook: InternalHookRegistration = serde_json::from_str(&definition)?;
+    ensure!(
+        subscription.event_kind == hook.event.storage_kind(),
+        "hook source mismatch"
+    );
+    Ok(hook)
 }
 
 #[derive(Queryable)]
@@ -229,15 +293,27 @@ struct CommittedTransition {
 fn load_transitions(
     connection: &mut DbConnection,
     subscription: &SubscriptionRow,
-) -> QueryResult<Vec<CommittedTransition>> {
-    events::table
+    now: DateTime<Utc>,
+) -> QueryResult<(bool, Vec<CommittedTransition>)> {
+    let timers = pending::due(connection, subscription, now, MAX_TRANSITIONS_PER_BATCH)?;
+    let source = events::table
         .filter(events::project_id.eq(&subscription.project_id))
-        .filter(events::kind.eq(PAPERCUT_TRANSITION_KIND))
-        .filter(events::id.gt(subscription.cursor))
-        .order(events::id)
-        .limit(MAX_TRANSITIONS_PER_BATCH)
-        .select((events::id, events::payload_json))
-        .load(connection)
+        .filter(events::kind.eq(&subscription.event_kind))
+        .select((events::id, events::payload_json));
+    if timers.is_empty() {
+        source
+            .filter(events::id.gt(subscription.cursor))
+            .order(events::id)
+            .limit(MAX_TRANSITIONS_PER_BATCH)
+            .load(connection)
+            .map(|rows| (false, rows))
+    } else {
+        source
+            .filter(events::id.eq_any(timers))
+            .order(events::id)
+            .load(connection)
+            .map(|rows| (true, rows))
+    }
 }
 
 fn save_cursor(
@@ -245,10 +321,12 @@ fn save_cursor(
     subscription: &SubscriptionRow,
     cursor: i64,
     retry_at: Option<DateTime<Utc>>,
+    now: DateTime<Utc>,
 ) -> Result<()> {
     diesel::update(subscriptions::table.find((&subscription.project_id, &subscription.hook_id)))
         .set((
             subscriptions::cursor.eq(cursor),
+            subscriptions::served_at.eq(execution::timestamp(now)),
             subscriptions::retry_after.eq(retry_at.map(execution::timestamp)),
         ))
         .execute(connection)?;
@@ -260,35 +338,127 @@ enum Evaluation {
     RetryAt(DateTime<Utc>),
 }
 
+struct Candidate {
+    event_id: i64,
+    key: String,
+    submission: crate::execution::QueueSubmission,
+    evaluation: Option<String>,
+}
+
+impl CommittedTransition {
+    fn fingerprint(&self) -> String {
+        blake3::hash(self.payload.as_bytes()).to_hex().to_string()
+    }
+
+    fn domain(&self, hook: &InternalHookRegistration) -> Result<DomainTransition> {
+        let event: DomainTransition = serde_json::from_str(&self.payload)?;
+        event.validate(hook.event)?;
+        ensure!(
+            event.project_id == hook.project_id,
+            "internal event project mismatch"
+        );
+        Ok(event)
+    }
+}
+
 fn evaluate(
     connection: &mut DbConnection,
-    hook: &PapercutHookRegistration,
+    hook: &InternalHookRegistration,
+    transition: &CommittedTransition,
+    now: DateTime<Utc>,
+) -> Result<Evaluation> {
+    if hook.event == DomainEvent::PapercutUpvoteCountChanged {
+        return evaluate_papercut(connection, hook, transition, now);
+    }
+    let mut event = transition.domain(hook)?;
+    let condition = hook.condition();
+    let decision = match condition {
+        _ if !condition.accepts_state(&event.state) => Ok(false),
+        Condition::Elapsed { .. } => {
+            pending::evaluate_deadline(connection, hook, transition.id, &mut event, now)
+        }
+        Condition::ThresholdCrossing {
+            field: CountField::Count,
+            ..
+        } => pending::evaluate_count(connection, hook, &mut event),
+        _ => condition.matches(&event),
+    };
+    let result = if decision? {
+        evaluate_fact(connection, hook, transition, &event, now)?
+    } else {
+        Evaluation::Processed { matched: false }
+    };
+    if let (Some(count), Evaluation::Processed { .. }) = (event.count, &result) {
+        pending::save_count(connection, hook, &event.subject_id, count)?;
+    }
+    Ok(result)
+}
+
+fn evaluate_papercut(
+    connection: &mut DbConnection,
+    hook: &InternalHookRegistration,
     transition: &CommittedTransition,
     now: DateTime<Utc>,
 ) -> Result<Evaluation> {
     let mut event: PapercutTransition = serde_json::from_str(&transition.payload)?;
-    let Some(subject) = firing_subject(connection, hook, &event)? else {
+    if !papercut_matches(connection, hook, &mut event)? {
         return Ok(Evaluation::Processed { matched: false });
-    };
-    if let Some(instant) = cooldown::next_firing_at(connection, hook, now)? {
-        return Ok(Evaluation::RetryAt(instant));
     }
-    event.papercut_id = subject;
-    commit_firing(connection, hook, transition, &event, now)
+    let submission = hook.submission(&event, &event.transition_id, transition.fingerprint())?;
+    commit_firing(
+        connection,
+        hook,
+        Candidate {
+            event_id: transition.id,
+            key: event.papercut_id,
+            submission,
+            evaluation: None,
+        },
+        now,
+    )
+}
+
+fn evaluate_fact(
+    connection: &mut DbConnection,
+    hook: &InternalHookRegistration,
+    transition: &CommittedTransition,
+    event: &DomainTransition,
+    now: DateTime<Utc>,
+) -> Result<Evaluation> {
+    // Edits to actions and policy preserve the receipt for the same trigger.
+    let identity = if hook.per_event {
+        &event.transition_id
+    } else {
+        &event.subject_id
+    };
+    let key = crate::identity::stable_id(&[
+        hook.event.name(),
+        &serde_json::to_string(&hook.condition())?,
+        identity,
+    ]);
+    let existing = firings::table.find((&hook.project_id, &hook.hook_id, hook.threshold, &key));
+    if diesel::select(exists(existing)).get_result(connection)? {
+        return Ok(Evaluation::Processed { matched: false });
+    }
+    let candidate = Candidate {
+        event_id: transition.id,
+        key,
+        submission: hook.submission(event, &event.transition_id, transition.fingerprint())?,
+        evaluation: Some(serde_json::to_string(event)?),
+    };
+    commit_firing(connection, hook, candidate, now)
 }
 
 fn commit_firing(
     connection: &mut DbConnection,
-    hook: &PapercutHookRegistration,
-    transition: &CommittedTransition,
-    event: &PapercutTransition,
+    hook: &InternalHookRegistration,
+    candidate: Candidate,
     now: DateTime<Utc>,
 ) -> Result<Evaluation> {
-    let fingerprint = blake3::hash(transition.payload.as_bytes())
-        .to_hex()
-        .to_string();
-    let submission = hook.submission(event, fingerprint)?;
-    let run_id = match execution::enqueue(connection, &submission, now) {
+    if let Some(instant) = cooldown::next_firing_at(connection, hook, now)? {
+        return Ok(Evaluation::RetryAt(instant));
+    }
+    let run_id = match execution::enqueue(connection, &candidate.submission, now) {
         Ok(run) => run,
         Err(error) if error.is::<execution::ExecutionQueueFull>() => {
             return Ok(Evaluation::RetryAt(
@@ -297,23 +467,29 @@ fn commit_firing(
         }
         Err(error) => return Err(error),
     };
-    let firing = FiringRow::new(hook, &event.papercut_id, transition.id, run_id);
+    let firing = FiringRow::new(
+        hook,
+        &candidate.key,
+        candidate.event_id,
+        run_id,
+        candidate.evaluation,
+    );
     diesel::insert_into(firings::table)
         .values(&firing)
         .execute(connection)?;
     Ok(Evaluation::Processed { matched: true })
 }
 
-fn firing_subject(
+fn papercut_matches(
     connection: &mut DbConnection,
-    hook: &PapercutHookRegistration,
-    event: &PapercutTransition,
-) -> Result<Option<String>> {
-    if !hook.matches_transition(event)? {
-        return Ok(None);
+    hook: &InternalHookRegistration,
+    event: &mut PapercutTransition,
+) -> Result<bool> {
+    if event.project_id != hook.project_id || !event.crosses(hook.threshold as u64) {
+        return Ok(false);
     }
-    let subject = canonical_subject(connection, event)?;
-    Ok((!fired_for_subject(connection, hook, &subject)?).then_some(subject))
+    event.papercut_id = canonical_subject(connection, event)?;
+    Ok(!fired_for_subject(connection, hook, &event.papercut_id)?)
 }
 
 fn canonical_subject(
@@ -330,7 +506,7 @@ fn canonical_subject(
 
 fn fired_for_subject(
     connection: &mut DbConnection,
-    hook: &PapercutHookRegistration,
+    hook: &InternalHookRegistration,
     subject: &str,
 ) -> QueryResult<bool> {
     // Consolidation flattens aliases in the registry transaction. Include old

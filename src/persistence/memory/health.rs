@@ -1,4 +1,6 @@
 // @feature agent-memory
+// @feature hooks
+// @spec docs/features/hooks.md
 // @feature persistence
 // @spec docs/features/agent-memory.md
 // @spec docs/features/persistence.md
@@ -146,7 +148,13 @@ fn persist_attempt(
             next_retry_at: prepared.next_retry_at.as_deref(),
         })
         .execute(connection)?;
-    Ok(())
+    publish_compaction(
+        connection,
+        &job.space_id,
+        &prepared.id,
+        &prepared.outcome,
+        attempt.attempted_at,
+    )
 }
 
 fn selected_spaces(

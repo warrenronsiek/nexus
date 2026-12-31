@@ -1,5 +1,7 @@
 // @feature persistence
 // @feature usage-analytics
+// @feature hooks
+// @spec docs/features/hooks.md
 // @spec docs/features/persistence.md
 // @spec docs/features/usage-analytics.md
 // Operations whose call orchestrated observed children are excluded: the children own the count.
@@ -23,6 +25,8 @@ mod skills;
 mod taxonomy;
 use crate::analytics::{identity, types::*};
 use crate::coordination::domain::ToolHookInput;
+use crate::hooks::{DomainEvent, DomainFact};
+use crate::persistence::hooks;
 use crate::persistence::{backend::DbBackend, schema::*, Store};
 use anyhow::Result;
 use chrono::Utc;
@@ -48,20 +52,7 @@ impl Store {
     ) -> Result<()> {
         self.ensure_activity_categories()?;
         let call = AnalyticsCallsRow::from_hook(project, input, outcome);
-        let insert = diesel::insert_into(analytics_calls::table)
-            .values(&call)
-            .on_conflict(analytics_calls::id);
-        if outcome == "started" {
-            insert.do_nothing().execute(&mut self.connection)?;
-        } else {
-            insert
-                .do_update()
-                .set((
-                    analytics_calls::outcome.eq(&call.outcome),
-                    analytics_calls::completed_at.eq(&call.completed_at),
-                ))
-                .execute(&mut self.connection)?;
-        }
+        self.save_call(&call)?;
         let native = Resource {
             name: input.tool_name.clone(),
             kind: ResourceKind::Tool,
@@ -83,12 +74,78 @@ impl Store {
         Ok(())
     }
 
+    fn save_call(&mut self, call: &AnalyticsCallsRow) -> Result<()> {
+        self.transaction(|connection| {
+            let subscribed =
+                hooks::listening(connection, &call.project_id, DomainEvent::AnalyticsCall)?;
+            let prior = if subscribed {
+                analytics_calls::table
+                    .find(&call.id)
+                    .select(analytics_calls::outcome)
+                    .first::<String>(connection)
+                    .optional()?
+            } else {
+                None
+            };
+            let changed = store_call(connection, call, prior.as_deref())?;
+            if subscribed && changed {
+                let subject = identity(&[&call.agent, &call.tool_name]);
+                hooks::publish_subscribed(
+                    connection,
+                    &call.project_id,
+                    DomainFact::new(DomainEvent::AnalyticsCall, &subject)
+                        .record(&call.id)
+                        .state(&call.outcome)
+                        .at(call.observed_at.parse()?),
+                )?;
+            }
+            Ok(())
+        })
+    }
+
     fn record_action(
         &mut self,
         call: &AnalyticsCallsRow,
         index: usize,
         action: &Action,
     ) -> Result<()> {
+        let row = self.prepare_action(call, index, action)?;
+        let project = &call.project_id;
+        self.record_resource(
+            project,
+            &row.resource_key,
+            &action.resource(&row.category_id, &row.description),
+            &call.observed_at,
+        )?;
+        self.transaction(|connection| {
+            let inserted = diesel::insert_into(analytics_actions::table)
+                .values(&row)
+                .on_conflict(analytics_actions::id)
+                .do_nothing()
+                .execute(connection)?;
+            if inserted != 0 {
+                hooks::publish(
+                    connection,
+                    project,
+                    DomainFact::new(
+                        DomainEvent::AnalyticsAction,
+                        &identity(&[project, &row.resource_key]),
+                    )
+                    .record(&row.id)
+                    .state(&call.outcome)
+                    .at(call.observed_at.parse()?),
+                )?;
+            }
+            Ok(())
+        })
+    }
+
+    fn prepare_action(
+        &mut self,
+        call: &AnalyticsCallsRow,
+        index: usize,
+        action: &Action,
+    ) -> Result<AnalyticsActionsRow> {
         let project = &call.project_id;
         let key = scoped_key(action.kind, &action.name, &call.agent, project);
         let id = identity(&[&call.id, &index.to_string()]);
@@ -101,12 +158,12 @@ impl Store {
         } = cached.unwrap_or_else(|| action.into());
         let category = self.canonical_category(&category)?;
         let resource_version = self.action_resource_version(project, &key, action)?;
-        let row = AnalyticsActionsRow {
+        Ok(AnalyticsActionsRow {
             id,
             call_id: call.id.clone(),
             project_id: project.into(),
             session_key: call.session_key.clone(),
-            resource_key: key.clone(),
+            resource_key: key,
             name: action.name.clone(),
             kind: action.kind.as_str().into(),
             origin: action.origin.as_str().into(),
@@ -117,19 +174,7 @@ impl Store {
             evidence,
             model_id: model,
             observed_at: call.observed_at.clone(),
-        };
-        self.record_resource(
-            project,
-            &key,
-            &action.resource(&row.category_id, &row.description),
-            &call.observed_at,
-        )?;
-        diesel::insert_into(analytics_actions::table)
-            .values(&row)
-            .on_conflict(analytics_actions::id)
-            .do_nothing()
-            .execute(&mut self.connection)?;
-        Ok(())
+        })
     }
 
     fn action_resource_version(
@@ -211,6 +256,27 @@ impl Store {
             Origin::Unknown
         })
     }
+}
+
+fn store_call(
+    connection: &mut crate::persistence::backend::DbConnection,
+    call: &AnalyticsCallsRow,
+    prior: Option<&str>,
+) -> Result<bool> {
+    let insert = diesel::insert_into(analytics_calls::table)
+        .values(call)
+        .on_conflict(analytics_calls::id);
+    if call.outcome == "started" {
+        return Ok(insert.do_nothing().execute(connection)? != 0);
+    }
+    insert
+        .do_update()
+        .set((
+            analytics_calls::outcome.eq(&call.outcome),
+            analytics_calls::completed_at.eq(&call.completed_at),
+        ))
+        .execute(connection)?;
+    Ok(prior != Some(call.outcome.as_str()))
 }
 
 #[cfg(all(test, feature = "sqlite"))]

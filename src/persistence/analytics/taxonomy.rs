@@ -1,5 +1,7 @@
 // @feature persistence
 // @feature usage-analytics
+// @feature hooks
+// @spec docs/features/hooks.md
 // @spec docs/features/persistence.md
 // @spec docs/features/usage-analytics.md
 use super::*;
@@ -241,29 +243,14 @@ impl Store {
         let category = self.canonical_category(&draft.category_id)?;
         let now = Utc::now().to_rfc3339();
         let (definition, revision) = classification_rows(job, draft, model, &category, &now);
-        self.connection
-            .transaction::<_, anyhow::Error, _>(|connection| {
-                diesel::insert_into(analytics_categories::table)
-                    .values(&definition)
-                    .on_conflict(analytics_categories::id)
-                    .do_nothing()
-                    .execute(connection)?;
-                diesel::insert_into(analytics_revisions::table)
-                    .values(&revision)
-                    .on_conflict(analytics_revisions::id)
-                    .do_nothing()
-                    .execute(connection)?;
-                project_classification(
-                    connection,
-                    job,
-                    &Purpose {
-                        category: &category,
-                        description: &draft.description,
-                        model,
-                    },
-                )?;
-                Ok(())
-            })
+        let purpose = Purpose {
+            category: &category,
+            description: &draft.description,
+            model,
+        };
+        self.transaction(|connection| {
+            record_classification(connection, job, &definition, &revision, &purpose)
+        })
     }
     fn validate_reserved_classification(
         &mut self,
@@ -377,17 +364,58 @@ impl Store {
         job: &ClassificationJob,
     ) -> Result<()> {
         if let ClassificationRecord::Action(id) = &job.record {
-            diesel::update(
-                analytics_actions::table
-                    .find(id)
-                    .filter(analytics_actions::project_id.eq(&job.project_id))
-                    .filter(analytics_actions::evidence.eq("pending")),
-            )
-            .set(analytics_actions::evidence.eq("failed"))
-            .execute(&mut self.connection)?;
+            self.transaction(|connection| {
+                let failed = diesel::update(
+                    analytics_actions::table
+                        .find(id)
+                        .filter(analytics_actions::project_id.eq(&job.project_id))
+                        .filter(analytics_actions::evidence.eq("pending")),
+                )
+                .set(analytics_actions::evidence.eq("failed"))
+                .execute(connection)?;
+                if failed != 0 {
+                    hooks::publish(
+                        connection,
+                        &job.project_id,
+                        DomainFact::new(DomainEvent::AnalyticsTaxonomy, id).state("failed"),
+                    )?;
+                }
+                Ok(())
+            })?;
         }
         Ok(())
     }
+}
+
+fn record_classification(
+    connection: &mut crate::persistence::backend::DbConnection,
+    job: &ClassificationJob,
+    definition: &AnalyticsCategoriesRow,
+    revision: &AnalyticsRevisionsRow,
+    purpose: &Purpose<'_>,
+) -> Result<()> {
+    diesel::insert_into(analytics_categories::table)
+        .values(definition)
+        .on_conflict(analytics_categories::id)
+        .do_nothing()
+        .execute(connection)?;
+    let inserted = diesel::insert_into(analytics_revisions::table)
+        .values(revision)
+        .on_conflict(analytics_revisions::id)
+        .do_nothing()
+        .execute(connection)?;
+    project_classification(connection, job, purpose)?;
+    if inserted != 0 {
+        hooks::publish(
+            connection,
+            &job.project_id,
+            DomainFact::new(DomainEvent::AnalyticsTaxonomy, &revision.action_id)
+                .record(&revision.id)
+                .state("classified")
+                .at(revision.created_at.parse()?),
+        )?;
+    }
+    Ok(())
 }
 
 fn attempt_row(job: &ClassificationJob, today: &str) -> AnalyticsRevisionsRow {

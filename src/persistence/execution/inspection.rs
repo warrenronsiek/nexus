@@ -1,5 +1,7 @@
 // @feature execution
 // @spec docs/features/execution.md
+// @feature hooks
+// @spec docs/features/hooks.md
 // @feature persistence
 // @spec docs/features/persistence.md
 // @entrypoint Store::inspect_execution
@@ -25,13 +27,16 @@ impl Store {
         let mut run = self.read_run_report(project, id)?;
         if let Some(report) = run.as_mut() {
             self.attach_run_evidence(project, id, report)?;
-            if report.source == crate::hooks::PAPERCUT_SOURCE {
-                let firing_run = report
-                    .event
-                    .as_ref()
-                    .and_then(|event| event.replay_of)
-                    .unwrap_or(id);
-                report.papercut_firing = self.papercut_firing_report(project, firing_run)?;
+            let firing_run = report
+                .event
+                .as_ref()
+                .and_then(|event| event.replay_of)
+                .unwrap_or(id);
+            if crate::hooks::DomainEvent::ALL
+                .iter()
+                .any(|event| event.name() == report.source)
+            {
+                self.attach_firing(project, firing_run, report)?;
             }
         }
         Ok(run)
@@ -165,6 +170,7 @@ impl RunSummary {
             submission_digest: self.submission_digest,
             event: None,
             papercut_firing: None,
+            domain_firing: None,
             created_at: self.created_at.parse()?,
             deadline: self.deadline.parse()?,
             cancellation_requested_at: cancellation.map(|time| time.parse()).transpose()?,

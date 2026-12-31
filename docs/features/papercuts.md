@@ -87,6 +87,14 @@ and current canonical counts in the same transaction as the registry update.
 A separate service maintenance task evaluates those committed transitions and
 queues matching work for runner approval.
 
+`papercut.reported` identifies the canonical issue and the occurrence
+recorded by a report. Its state distinguishes `created` and `repeated`.
+`papercut.changed` covers explicit upvotes, resolution, reopening,
+duplicate proposals and decisions, consolidation, and automated review
+outcomes. A consolidation identifies the surviving issue and the merged
+source. An approved review also records the decision against its original
+source. Hook payloads exclude descriptions, notes, review text and tokens.
+
 Each open-list page is one grouped Diesel query: open papercuts left-joined to their occurrence rows, grouped by papercut ID, ordered by `COUNT` descending, `updated_at` descending and ID ascending, and limited to 33 rows to return 32 plus `truncated`. An optional cursor contains the last row's `upvote_count`, `updated_at` and `id`; the next page applies the same keyset in `HAVING`, so equal counts and equal timestamps continue without gaps or repeats. A count that changes between pages can move an item across the boundary, exactly as an update could under the former recency order. The default CLI and MCP list still return the first page. This bound does not apply to `dump`, whose complete-registry contract remains deliberately unbounded.
 
 `get` resolves a papercut ID through consolidation to its canonical papercut and returns it with `reports`: its retained occurrences in chronological order. Every occurrence comes from `papercut_upvotes`, which also holds each creating report. An occurrence whose `reported_papercut_id` and timestamp match that papercut's creation is `kind: "report"` and carries the reported title and description; this includes duplicates consolidated into the canonical papercut, whose occurrences move with them. All others are `kind: "encounter"` and carry the optional note. Each item names the reporter agent, session and model. The newest 64 occurrences are returned, oldest first, with `truncated` when older ones exist; the oldest are also dropped until the encoded detail fits 768 KiB, inside one 1 MiB response frame.

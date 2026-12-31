@@ -1,3 +1,5 @@
+// @feature hooks
+// @spec docs/features/hooks.md
 // @feature persistence
 // @feature coordination
 // @spec docs/features/persistence.md
@@ -85,6 +87,12 @@ pub(super) fn insert_claim_in_transaction(
             Some(session_key),
             "claim_created",
             json!({"claim_id":stored_id,"tool_use_id":tool_key,"path":intent.path,"operation":intent.operation,"line_start":intent.line_start,"line_end":intent.line_end,"expires_at":expires}),
+        )?;
+        crate::persistence::hooks::publish(
+            connection,
+            project_key,
+            crate::hooks::DomainFact::new(crate::hooks::DomainEvent::ClaimCreated, &stored_id)
+                .record(session_key),
         )?;
         stored_id
     };

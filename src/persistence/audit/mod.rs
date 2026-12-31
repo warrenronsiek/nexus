@@ -1,4 +1,6 @@
 // @feature audit-registry
+// @feature hooks
+// @spec docs/features/hooks.md
 // @feature persistence
 // @spec docs/features/audit-registry.md
 // @spec docs/features/persistence.md
@@ -11,6 +13,7 @@ use super::{
     backend::DbConnection, schema::audit_records as records,
     transaction::prepared_immediate_transaction, Store,
 };
+use crate::hooks::{DomainEvent, DomainFact};
 use crate::{audit::*, work_history::WorkActor};
 use anyhow::{ensure, Context, Result};
 use chrono::{DateTime, SecondsFormat, Utc};
@@ -205,7 +208,30 @@ fn persist_row(
             })?;
         }
     }
-    super::dashboard::touch_project(connection, project, None, now)
+    super::dashboard::touch_project(connection, project, None, now)?;
+    let state = match event {
+        AuditEvent::Run { run, .. } => run_state(&row.kind, run.result.status),
+        AuditEvent::CorrectRun { result, .. } => run_state(&row.kind, result.status),
+        _ => row.kind.clone(),
+    };
+    super::hooks::publish(
+        connection,
+        project,
+        DomainFact::new(DomainEvent::AuditRecorded, &row.control_key)
+            .record(&row.id)
+            .state(&state)
+            .at(row.occurred_at.parse()?),
+    )
+}
+
+fn run_state(kind: &str, status: RunStatus) -> String {
+    let status = match status {
+        RunStatus::Completed => "completed",
+        RunStatus::Partial => "partial",
+        RunStatus::Failed => "failed",
+        RunStatus::Skipped => "skipped",
+    };
+    format!("{kind}.{status}")
 }
 
 fn find(

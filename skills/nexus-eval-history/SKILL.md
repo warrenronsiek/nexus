@@ -45,3 +45,10 @@ dashboard reads may use `agent`, while `group_id` retains exact group selection.
 Dashboard aggregate run/result counts describe the captured source population,
 with either selector. Read per-configuration counts on the groups and inspect
 expanded calculation source artifact IDs alongside the definition prose.
+
+## Internal hooks
+
+Use `eval.recorded` for new evidence, such as `run.failed` by suite or
+`trial.failed` by case. Use `eval.blob_changed` for upload lifecycle changes.
+See [nexus-hooks](../nexus-hooks/SKILL.md) for event schemas and trigger
+configuration.

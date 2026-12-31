@@ -71,6 +71,14 @@ flowchart TD
 
 ## Implementation details
 
+[Internal hooks](hooks.md) can subscribe to session observations, prompts,
+tool inspections and completions, claims, releases, Git reconciliation,
+ignored advisories, and conflict changes. Tool completion uses the state
+`tool_succeeded` or `tool_failed`. Conflict states include `detected`,
+`reopened`, `ended`, `resolved`, and `analyzed`. A session observation
+can recur throughout a session. The hook payload includes bounded identity
+and status evidence. The consumer evaluates these events asynchronously.
+
 The primary entry point is `NexusService::handle` in `src/coordination/service.rs`. `ServiceRequest` and response records live in `api.rs`; domain states such as `RecordScope`, `ConflictScope`, `ToolCompletion`, `ClaimState`, and `Severity` live in `domain.rs`. Memory and papercut request handling are delegated to feature-scoped service modules and return typed feature-domain values. Memory consolidation and papercut duplicate review never run in a lifecycle request.
 
 Prompt synopses are lazy character transformations: stop at the first period,

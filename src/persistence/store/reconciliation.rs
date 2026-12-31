@@ -1,3 +1,5 @@
+// @feature hooks
+// @spec docs/features/hooks.md
 // @feature persistence
 // @feature coordination
 // @spec docs/features/persistence.md
@@ -49,6 +51,14 @@ impl Store {
                     Some(session_key),
                     "git_reconciled",
                     json!({"changed_paths":newly_observed}),
+                )?;
+                crate::persistence::hooks::publish(
+                    connection,
+                    project_key,
+                    crate::hooks::DomainFact::new(
+                        crate::hooks::DomainEvent::GitReconciled,
+                        session_key,
+                    ),
                 )?;
             }
             Ok(())

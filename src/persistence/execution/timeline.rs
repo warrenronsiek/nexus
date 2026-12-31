@@ -1,8 +1,11 @@
 // @feature execution
 // @spec docs/features/execution.md
+// @feature hooks
+// @spec docs/features/hooks.md
 // @feature persistence
 // @spec docs/features/persistence.md
-use super::{timestamp, DbConnection};
+use super::{runs, timestamp, DbConnection};
+use crate::hooks::{DomainEvent, DomainFact};
 use crate::{
     execution::ExecutionTransition, persistence::schema::execution_transitions as transitions,
 };
@@ -59,6 +62,30 @@ impl Timeline<'_> {
         diesel::insert_into(transitions::table)
             .values(&event)
             .execute(connection)?;
+        // An automatically generated run cannot trigger another run through its
+        // own execution timeline, including on retries, cancellation and replay.
+        let hooks = crate::persistence::hooks::listening(
+            connection,
+            self.project,
+            DomainEvent::ExecutionChanged,
+        )?;
+        if hooks {
+            let delivery = runs::table
+                .find((self.project, self.run))
+                .select(runs::delivery_id)
+                .first::<String>(connection)?;
+            if !delivery.starts_with("internal:") && !delivery.starts_with("replay:") {
+                let record = event.job_id.as_deref().unwrap_or(self.run);
+                crate::persistence::hooks::publish_subscribed(
+                    connection,
+                    self.project,
+                    DomainFact::new(DomainEvent::ExecutionChanged, self.run)
+                        .record(record)
+                        .state(kind)
+                        .at(self.now),
+                )?;
+            }
+        }
         Ok(())
     }
 

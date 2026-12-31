@@ -305,3 +305,10 @@ In the read-only browser, recorded terminal outcomes appear under Completed
 records on each page. Provider observation time is distinct from the last Nexus
 update. A registered rollout has no established completion until outcome evidence
 is recorded; age alone must not close it or release its shepherd.
+
+## Internal hooks
+
+Use `delivery.observed` with a state such as `deployment.failed` to react to
+delivery evidence. Use `delivery.watch_poll` for watch failures and recoveries.
+See [nexus-hooks](../nexus-hooks/SKILL.md) for event schemas and trigger
+configuration.

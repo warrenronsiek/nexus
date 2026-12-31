@@ -1,4 +1,6 @@
 // @feature agent-memory
+// @feature hooks
+// @spec docs/features/hooks.md
 // @feature persistence
 // @spec docs/features/agent-memory.md
 // @spec docs/features/persistence.md
@@ -9,6 +11,7 @@ use super::schema::{
 };
 use super::transaction::{transaction, TransactionMode};
 use super::Store;
+use crate::hooks::{DomainEvent, DomainFact};
 use crate::memory::{
     MemoryCompactionAttempt, MemoryCompactionJob, MemoryCompactionOutcome, MemoryContextLimits,
     MemoryContextStatus, MemoryEntry, MemoryHealth, MemoryNode, MemoryProvenance,
@@ -173,6 +176,16 @@ fn insert_memory_entry(
         snapshot::advance_snapshot_for_append(connection, space, &entry, &pending.now)?;
     queue::enqueue_raw_parent(connection, space, &entry, &pending.now)?;
     advance_memory_space(connection, space, &pending.now)?;
+    if let Some(project_id) = &space.project_id {
+        super::hooks::publish(
+            connection,
+            project_id,
+            DomainFact::new(DomainEvent::MemoryAdded, &space.id)
+                .record(&entry.id)
+                .state("entry")
+                .at(entry.created_at),
+        )?;
+    }
     Ok(MemoryWriteCommit {
         result: MemoryWriteResult {
             entry,
@@ -180,6 +193,34 @@ fn insert_memory_entry(
         },
         snapshot_current,
     })
+}
+
+fn publish_compaction(
+    connection: &mut DbConnection,
+    space_id: &str,
+    record_id: &str,
+    state: &str,
+    occurred_at: DateTime<Utc>,
+) -> Result<()> {
+    // The stored space owns project identity, even for a retried provider job.
+    let project = memory_spaces::table
+        .find(space_id)
+        .filter(memory_spaces::scope.eq("project"))
+        .select(memory_spaces::project_id)
+        .first::<Option<String>>(connection)
+        .optional()?
+        .flatten();
+    if let Some(project) = project {
+        super::hooks::publish(
+            connection,
+            &project,
+            DomainFact::new(DomainEvent::MemoryCompaction, space_id)
+                .record(record_id)
+                .state(state)
+                .at(occurred_at),
+        )?;
+    }
+    Ok(())
 }
 
 fn persist_memory_entry(

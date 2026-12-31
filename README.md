@@ -149,8 +149,10 @@ covers producer credentials, the event contract, and the Koog adapter.
 
 ## Automation hooks and runners
 
-Nexus can queue ordered actions from a manual event, a signed webhook, or a
-committed papercut threshold crossing. Preview a manifest with
+Nexus can queue ordered actions for internal domain events, signed webhooks,
+and manual submissions. Use `nexus hooks events` to discover sources. Configure
+an immediate reaction, a per-subject count crossing, or an elapsed deadline
+such as an unresolved ticket or a long-running shell activity. Preview with
 `nexus hooks test MANIFEST --input EVENT`. An enabled worker evaluates each
 assignment against its installed capability policy and waits for exact local
 approval. The Hooks view shows how far each action has progressed.

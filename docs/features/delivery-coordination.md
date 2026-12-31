@@ -221,3 +221,13 @@ Provider observation time and Nexus update time have separate labels. Rollout
 registration is shown as completion not recorded, even when its persisted state
 is `active`. Time alone never closes a record, releases a shepherd, or proves a
 successful deployment; those require the existing explicit evidence workflow.
+
+## Internal hooks
+
+The `delivery.observed` [internal hook](hooks.md) follows newly committed
+observations, with the delivery subject ID and observation ID. For example,
+`deployment.failed`, `pull_request.merged` and `remediation.resolved` describe
+the recorded evidence. A provider observation retains its own state even if
+newer evidence is already present. The `delivery.watch_poll` source reports a
+failed poll, a recovery or a changed snapshot for a watch. Identical polls and
+imported history do not produce new observations.

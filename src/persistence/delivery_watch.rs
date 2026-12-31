@@ -1,8 +1,11 @@
 // @feature persistence
 // @feature delivery-coordination
+// @feature hooks
+// @spec docs/features/hooks.md
 // @spec docs/features/persistence.md
 // @spec docs/features/delivery-coordination.md
 use super::{backend::DbConnection, schema::delivery_watches, Store};
+use crate::hooks::{DomainEvent, DomainFact};
 use crate::{delivery::*, work_history::WorkActor};
 use anyhow::{Context, Result};
 use chrono::{DateTime, Duration, Utc};
@@ -461,7 +464,7 @@ fn apply_poll(
             },
         ),
         DeliveryWatchOutcome::Failed { reason } => {
-            finish_failure(connection, watch, &next_poll(watch), &reason)
+            finish_failure(connection, watch, &current, &reason)
         }
     }
 }
@@ -485,10 +488,12 @@ fn finish_success(
         return finish_failure(
             connection,
             watch,
-            &next_poll(watch),
+            current,
             "GitHub observation is older than retained provider evidence",
         );
     }
+    let changed =
+        current.last_error.is_some() || current.last_digest.as_ref() != Some(&evidence.digest);
     record_changed_snapshot(connection, watch, current.last_digest.as_deref(), &evidence)?;
     diesel::update(delivery_watches::table.find((&watch.project_id, &watch.registration.id)))
         .set((
@@ -500,6 +505,9 @@ fn finish_success(
                 .eq(Some(evidence.provider_updated_at.to_rfc3339())),
         ))
         .execute(connection)?;
+    if changed {
+        publish_poll(connection, watch, "observed")?;
+    }
     Ok(())
 }
 
@@ -551,17 +559,30 @@ fn next_poll(watch: &DeliveryWatch) -> String {
 fn finish_failure(
     connection: &mut DbConnection,
     watch: &DeliveryWatch,
-    next: &str,
+    current: &WatchRow,
     reason: &str,
 ) -> Result<()> {
     let reason = crate::coordination::domain::truncate_utf8(reason.to_owned(), 512);
     diesel::update(delivery_watches::table.find((&watch.project_id, &watch.registration.id)))
         .set((
-            delivery_watches::next_poll_at.eq(next),
+            delivery_watches::next_poll_at.eq(next_poll(watch)),
             delivery_watches::last_error.eq(Some(reason)),
         ))
         .execute(connection)?;
+    if current.last_error.is_none() {
+        publish_poll(connection, watch, "failed")?;
+    }
     Ok(())
+}
+
+fn publish_poll(connection: &mut DbConnection, watch: &DeliveryWatch, state: &str) -> Result<()> {
+    super::hooks::publish(
+        connection,
+        &watch.project_id,
+        DomainFact::new(DomainEvent::DeliveryWatch, &watch.registration.id)
+            .record(&watch.generation)
+            .state(state),
+    )
 }
 
 #[cfg(all(test, feature = "sqlite"))]

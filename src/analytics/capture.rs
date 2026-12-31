@@ -100,6 +100,11 @@ enum Executor {
     Shell,
     Program,
 }
+
+pub(crate) fn is_shell_tool(name: &str) -> bool {
+    matches!(executor_kind(name), Some(Executor::Shell))
+}
+
 fn executor_kind(name: &str) -> Option<Executor> {
     let name = name
         .rsplit(['.', ':'])

@@ -1,5 +1,7 @@
 // @feature persistence
 // @feature usage-analytics
+// @feature hooks
+// @spec docs/features/hooks.md
 // @spec docs/features/persistence.md
 // @spec docs/features/usage-analytics.md
 use super::*;
@@ -96,28 +98,27 @@ impl Store {
         snapshot: &Snapshot<'_>,
         rows: &[AnalyticsExposuresRow],
     ) -> Result<()> {
-        self.connection
-            .transaction::<_, anyhow::Error, _>(|connection| {
-                if snapshot.complete {
-                    diesel::update(
-                        analytics_exposures::table
-                            .filter(analytics_exposures::project_id.eq(snapshot.project))
-                            .filter(analytics_exposures::session_key.eq(&snapshot.session))
-                            .filter(analytics_exposures::scope.eq(snapshot.scope)),
-                    )
-                    .set(analytics_exposures::active.eq(false))
-                    .execute(connection)?;
-                }
-                diesel::insert_into(analytics_exposures::table)
-                    .values(snapshot.marker())
-                    .on_conflict(analytics_exposures::id)
-                    .do_nothing()
-                    .execute(connection)?;
-                for row in rows {
-                    write_exposure(connection, row)?;
-                }
-                Ok(())
-            })
+        self.transaction(|connection| {
+            let subscribed = hooks::listening(
+                connection,
+                snapshot.project,
+                DomainEvent::AnalyticsInventory,
+            )?;
+            let changed = subscribed && inventory_changed(connection, snapshot, rows)?;
+            let marker = snapshot.marker();
+            let first = store_inventory(connection, snapshot, &marker, rows)?;
+            if subscribed && (changed || first) {
+                hooks::publish_subscribed(
+                    connection,
+                    snapshot.project,
+                    DomainFact::new(DomainEvent::AnalyticsInventory, &snapshot.session)
+                        .record(&marker.id)
+                        .state(&marker.description)
+                        .at(snapshot.now.parse()?),
+                )?;
+            }
+            Ok(())
+        })
     }
     fn refresh_inventory_resource(
         &mut self,
@@ -152,6 +153,63 @@ impl Store {
         Ok(())
     }
 }
+
+fn store_inventory(
+    connection: &mut crate::persistence::backend::DbConnection,
+    snapshot: &Snapshot<'_>,
+    marker: &AnalyticsExposuresRow,
+    rows: &[AnalyticsExposuresRow],
+) -> Result<bool> {
+    if snapshot.complete {
+        diesel::update(
+            analytics_exposures::table
+                .filter(analytics_exposures::project_id.eq(snapshot.project))
+                .filter(analytics_exposures::session_key.eq(&snapshot.session))
+                .filter(analytics_exposures::scope.eq(snapshot.scope)),
+        )
+        .set(analytics_exposures::active.eq(false))
+        .execute(connection)?;
+    }
+    let inserted = diesel::insert_into(analytics_exposures::table)
+        .values(marker)
+        .on_conflict(analytics_exposures::id)
+        .do_nothing()
+        .execute(connection)?;
+    for row in rows {
+        write_exposure(connection, row)?;
+    }
+    Ok(inserted != 0)
+}
+
+fn inventory_changed(
+    connection: &mut crate::persistence::backend::DbConnection,
+    snapshot: &Snapshot<'_>,
+    rows: &[AnalyticsExposuresRow],
+) -> Result<bool> {
+    let active = analytics_exposures::table
+        .filter(analytics_exposures::project_id.eq(snapshot.project))
+        .filter(analytics_exposures::session_key.eq(&snapshot.session))
+        .filter(analytics_exposures::scope.eq(snapshot.scope))
+        .filter(analytics_exposures::active)
+        .filter(analytics_exposures::resource_key.ne("inventory-marker"));
+    let ids = rows
+        .iter()
+        .map(|row| &row.id)
+        .collect::<std::collections::HashSet<_>>();
+    let matched = active
+        .filter(analytics_exposures::id.eq_any(ids.iter().copied()))
+        .count()
+        .get_result::<i64>(connection)?;
+    if matched != ids.len() as i64 {
+        return Ok(true);
+    }
+    if !snapshot.complete {
+        return Ok(false);
+    }
+    let removed = active.filter(analytics_exposures::id.ne_all(ids));
+    Ok(diesel::select(diesel::dsl::exists(removed)).get_result(connection)?)
+}
+
 fn write_exposure(
     connection: &mut crate::persistence::backend::DbConnection,
     row: &AnalyticsExposuresRow,

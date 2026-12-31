@@ -1,5 +1,7 @@
 // @feature persistence
 // @feature usage-analytics
+// @feature hooks
+// @spec docs/features/hooks.md
 // @spec docs/features/persistence.md
 // @spec docs/features/usage-analytics.md
 // @entrypoint Store::usage_summary
@@ -7,11 +9,13 @@ use super::models::NewCapabilityUse;
 use super::schema::capability_uses;
 use super::Store;
 use crate::coordination::domain::{query_window_limit, RecordWindow};
+use crate::hooks::{DomainEvent, DomainFact};
 use crate::persistence::backend::DbConnection;
 use anyhow::{bail, Result};
 use chrono::{DateTime, Utc};
-use diesel::dsl::{count, count_star};
+mod queries;
 use diesel::prelude::*;
+use queries::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::str::FromStr;
@@ -185,6 +189,32 @@ impl<'a> CapabilityWrite<'a> {
         (self.outcome != CapabilityOutcome::Pending).then_some(self.observed_at.as_str())
     }
 
+    fn publish(&self, connection: &mut DbConnection, observed_at: DateTime<Utc>) -> Result<()> {
+        let observation = self.observation;
+        if !super::hooks::listening(
+            connection,
+            &observation.project_id,
+            DomainEvent::UsageObserved,
+        )? {
+            return Ok(());
+        }
+        let subject = crate::identity::stable_id(&[&self.kind, &observation.name]);
+        let invocation = crate::identity::stable_id(&[
+            &observation.agent,
+            &observation.session_id,
+            &self.kind,
+            &observation.invocation_id,
+        ]);
+        super::hooks::publish_subscribed(
+            connection,
+            &observation.project_id,
+            DomainFact::new(DomainEvent::UsageObserved, &subject)
+                .record(&invocation)
+                .state(&self.outcome_text)
+                .at(observed_at),
+        )
+    }
+
     fn skill_turn_id(&self) -> Option<&str> {
         if self.observation.kind != CapabilityKind::Skill {
             return None;
@@ -273,9 +303,12 @@ impl Store {
         validate_observation(observation)?;
         let write = CapabilityWrite::new(observation, outcome, observed_at);
         self.transaction(|connection| {
-            insert_capability(connection, &write)?;
+            let inserted = insert_capability(connection, &write)?;
             promote_skill_evidence(connection, &write)?;
-            update_capability_completion(connection, &write)?;
+            let completed = update_capability_completion(connection, &write)?;
+            if inserted || completed {
+                write.publish(connection, observed_at)?;
+            }
             Ok(())
         })
     }
@@ -342,12 +375,12 @@ fn usage_details(
 fn insert_capability(
     connection: &mut DbConnection,
     write: &CapabilityWrite<'_>,
-) -> QueryResult<()> {
+) -> QueryResult<bool> {
     diesel::insert_into(capability_uses::table)
         .values(write.new_row())
         .on_conflict_do_nothing()
         .execute(connection)
-        .map(|_| ())
+        .map(|count| count > 0)
 }
 
 fn promote_skill_evidence(
@@ -382,21 +415,22 @@ fn promote_skill_evidence(
 fn update_capability_completion(
     connection: &mut DbConnection,
     write: &CapabilityWrite<'_>,
-) -> QueryResult<()> {
+) -> QueryResult<bool> {
     if write.outcome == CapabilityOutcome::Pending {
-        return Ok(());
+        return Ok(false);
     }
     match write.skill_turn_id() {
         Some(turn_id) => update_skill_completion(connection, write, turn_id),
         None => update_invocation_completion(connection, write),
     }
+    .map(|count| count > 0)
 }
 
 fn update_skill_completion(
     connection: &mut DbConnection,
     write: &CapabilityWrite<'_>,
     turn_id: &str,
-) -> QueryResult<()> {
+) -> QueryResult<usize> {
     diesel::update(
         capability_uses::table
             .filter(capability_uses::project_id.eq(&write.observation.project_id))
@@ -412,13 +446,12 @@ fn update_skill_completion(
         capability_uses::completed_at.eq(Some(&write.observed_at)),
     ))
     .execute(connection)
-    .map(|_| ())
 }
 
 fn update_invocation_completion(
     connection: &mut DbConnection,
     write: &CapabilityWrite<'_>,
-) -> QueryResult<()> {
+) -> QueryResult<usize> {
     diesel::update(
         capability_uses::table
             .filter(capability_uses::project_id.eq(&write.observation.project_id))
@@ -433,7 +466,6 @@ fn update_invocation_completion(
         capability_uses::completed_at.eq(Some(&write.observed_at)),
     ))
     .execute(connection)
-    .map(|_| ())
 }
 
 impl UsageAccumulator {
@@ -543,147 +575,6 @@ fn validate_observation(observation: &CapabilityObservation) -> Result<()> {
     }
     Ok(())
 }
-
-type DimensionCountRow = (String, String, String, String, i64);
-type SessionCountRow = (String, String, i64);
-type DimensionKeyRow = (String, String, i64);
-
-const MAX_USAGE_DETAIL_ROWS: usize =
-    crate::coordination::api::MAX_USAGE_DIMENSION_RESULTS * 3 * 6 * 6;
-
-fn top_dimension_keys(
-    connection: &mut DbConnection,
-    window: &UsageWindow<'_>,
-) -> QueryResult<Vec<DimensionKeyRow>> {
-    let mut query = capability_uses::table
-        .filter(capability_uses::first_observed_at.ge(&window.start))
-        .filter(capability_uses::first_observed_at.lt(&window.end))
-        .group_by((capability_uses::kind, capability_uses::name))
-        .select((capability_uses::kind, capability_uses::name, count_star()))
-        .order((
-            count_star().desc(),
-            capability_uses::name.asc(),
-            capability_uses::kind.asc(),
-        ))
-        .limit(query_window_limit(
-            crate::coordination::api::MAX_USAGE_DIMENSION_RESULTS,
-        ))
-        .into_boxed();
-    if let Some(project_id) = window.project_id {
-        query = query.filter(capability_uses::project_id.eq(project_id));
-    }
-    if let Some(kind) = window.capability {
-        query = query.filter(capability_uses::kind.eq(kind.to_string()));
-    }
-    query.load(connection)
-}
-
-fn dimension_counts(
-    connection: &mut DbConnection,
-    window: &UsageWindow<'_>,
-    selected: &BTreeSet<(String, String)>,
-) -> QueryResult<Vec<DimensionCountRow>> {
-    let kinds = selected
-        .iter()
-        .map(|(kind, _)| kind.as_str())
-        .collect::<BTreeSet<_>>();
-    let names = selected
-        .iter()
-        .map(|(_, name)| name.as_str())
-        .collect::<Vec<_>>();
-    let base = capability_uses::table
-        .filter(capability_uses::first_observed_at.ge(&window.start))
-        .filter(capability_uses::first_observed_at.lt(&window.end))
-        .filter(capability_uses::kind.eq_any(&kinds))
-        .filter(capability_uses::name.eq_any(&names));
-    if let Some(project_id) = window.project_id {
-        base.filter(capability_uses::project_id.eq(project_id))
-            .group_by((
-                capability_uses::kind,
-                capability_uses::name,
-                capability_uses::outcome,
-                capability_uses::evidence,
-            ))
-            .select((
-                capability_uses::kind,
-                capability_uses::name,
-                capability_uses::outcome,
-                capability_uses::evidence,
-                count_star(),
-            ))
-            .order((
-                capability_uses::kind.asc(),
-                capability_uses::name.asc(),
-                capability_uses::outcome.asc(),
-                capability_uses::evidence.asc(),
-            ))
-            .limit(query_window_limit(MAX_USAGE_DETAIL_ROWS))
-            .load(connection)
-    } else {
-        base.group_by((
-            capability_uses::kind,
-            capability_uses::name,
-            capability_uses::outcome,
-            capability_uses::evidence,
-        ))
-        .select((
-            capability_uses::kind,
-            capability_uses::name,
-            capability_uses::outcome,
-            capability_uses::evidence,
-            count_star(),
-        ))
-        .order((
-            capability_uses::kind.asc(),
-            capability_uses::name.asc(),
-            capability_uses::outcome.asc(),
-            capability_uses::evidence.asc(),
-        ))
-        .limit(query_window_limit(MAX_USAGE_DETAIL_ROWS))
-        .load(connection)
-    }
-}
-
-fn session_counts(
-    connection: &mut DbConnection,
-    window: &UsageWindow<'_>,
-    selected: &BTreeSet<(String, String)>,
-) -> QueryResult<Vec<SessionCountRow>> {
-    let kinds = selected
-        .iter()
-        .map(|(kind, _)| kind.as_str())
-        .collect::<BTreeSet<_>>();
-    let names = selected
-        .iter()
-        .map(|(_, name)| name.as_str())
-        .collect::<Vec<_>>();
-    // A session is identified by project, agent, and host session. The database counts those
-    // identities per selected dimension, so one high-cardinality kind cannot starve another.
-    let session_identity = capability_uses::project_id
-        .concat(SESSION_IDENTITY_SEPARATOR)
-        .concat(capability_uses::agent)
-        .concat(SESSION_IDENTITY_SEPARATOR)
-        .concat(capability_uses::session_id);
-    let mut query = capability_uses::table
-        .filter(capability_uses::first_observed_at.ge(&window.start))
-        .filter(capability_uses::first_observed_at.lt(&window.end))
-        .filter(capability_uses::kind.eq_any(kinds))
-        .filter(capability_uses::name.eq_any(names))
-        .group_by((capability_uses::kind, capability_uses::name))
-        .select((
-            capability_uses::kind,
-            capability_uses::name,
-            count(session_identity).aggregate_distinct(),
-        ))
-        .into_boxed();
-    if let Some(project_id) = window.project_id {
-        query = query.filter(capability_uses::project_id.eq(project_id));
-    }
-    query.load(connection)
-}
-
-/// Unit separator: lifecycle validation rejects control characters in project and agent identities.
-const SESSION_IDENTITY_SEPARATOR: &str = "\u{1f}";
 
 fn weaker_evidence(evidence: CapabilityEvidence) -> Vec<&'static str> {
     const ORDER: &[(CapabilityEvidence, &str)] = &[

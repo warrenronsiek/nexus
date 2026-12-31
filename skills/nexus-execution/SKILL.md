@@ -49,6 +49,11 @@ instruction template for a fixed agent task. A capability with
 Run validation again after editing an input schema or template and review the
 new revision.
 
+To route an internal investigation, include the exact source from
+`nexus hooks events` in `source_allowlist`. Use the
+[nexus-hooks guide](../nexus-hooks/SKILL.md) to configure the trigger.
+Each assignment still needs local approval.
+
 Inspect assignment shape with `nexus execution assignment-schema`. The local
 operator can preview the exact assignment and its policy checks with
 `nexus execution check-assignment --state-dir DIR ASSIGNMENT`. Review the

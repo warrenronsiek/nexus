@@ -208,6 +208,16 @@ upgrading.
 Hand over root and activity IDs, instrumentation locations, verified source
 coverage, delivery recovery, and remaining evidence gaps.
 
+## Investigate a long-running activity
+
+Use `nexus hooks events` to inspect `work.activity_started`. An elapsed condition
+with `state = "shell"` and `seconds = 10800` selects shell activities with an
+observed start and no qualifying finish at the three-hour check. A queue
+entry alone never starts the clock. Read the activity with `nexus work show`
+and check the source host for completion evidence before drawing conclusions.
+See [nexus-hooks](../nexus-hooks/SKILL.md) for applying the manifest and
+[nexus-execution](../nexus-execution/SKILL.md) for reviewing its assignment.
+
 ## Inspect selected work
 
 Select a top-level host session, then a waterfall call to read retained safe

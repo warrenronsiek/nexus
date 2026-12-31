@@ -123,3 +123,9 @@ a generated summary as a verified root cause.
 
 Use [nexus-observability](../nexus-observability/SKILL.md) for the SOS list/detail
 authenticated read-only web view and [nexus](../nexus/SKILL.md) for feature selection.
+
+For a hook when an issue exceeds ten linked reports, use
+[nexus-hooks](../nexus-hooks/SKILL.md) with `sos.issue_report_count_changed`
+and a threshold of eleven. A new report contributes once when triage links it.
+Use `sos.reported` for intake, `sos.triage_failed` for failed attempts, and
+`sos.issue_changed` for issue creation, reopening, resolution or deprecation.

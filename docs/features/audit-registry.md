@@ -101,3 +101,11 @@ a database administrator from rewriting data.
 
 See the [bundled audit skill](../../skills/nexus-audit/SKILL.md) for a sample
 cross-model control and handoff workflow.
+
+## Internal hooks
+
+An [internal hook](hooks.md) on `audit.recorded` groups new journal entries by
+control key. The record ID identifies the exact append. State includes the
+operation, such as `define` or `verification`, and the execution status for
+runs, such as `run.failed` or `correct_run.completed`. An exact retry creates
+no new hook event.

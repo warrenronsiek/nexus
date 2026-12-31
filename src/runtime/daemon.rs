@@ -45,7 +45,7 @@ pub async fn serve(loaded: LoadedConfig) -> Result<()> {
         dispatch::PeriodicMaintenance::memory_consolidation(runtime.service.clone());
     let conflict_closure = dispatch::PeriodicMaintenance::conflict_closure(runtime.service.clone());
     let hook_consumer =
-        dispatch::PeriodicMaintenance::papercut_hook_consumer(runtime.service.clone());
+        dispatch::PeriodicMaintenance::internal_hook_consumer(runtime.service.clone());
     let execution_retention =
         dispatch::PeriodicMaintenance::execution_log_retention(runtime.service.clone());
     let execution_expiry = dispatch::PeriodicMaintenance::execution_expiry(runtime.service.clone());

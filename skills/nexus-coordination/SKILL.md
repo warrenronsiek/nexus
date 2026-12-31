@@ -60,6 +60,11 @@ nexus conflicts
 nexus events --limit 32
 ```
 
+For an automatic reaction to a recorded change, use
+[nexus-hooks](../nexus-hooks/SKILL.md). For example, select
+`tool.completed` with `state = "tool_failed"` and count failures per
+session. Keep host lifecycle hooks advisory.
+
 Active lists and dashboard counters describe recent coordination evidence: sessions
 age out after the claim TTL unless they retain a live lease, and open conflicts
 require current claims from both original sessions on the path. Stop, release, or

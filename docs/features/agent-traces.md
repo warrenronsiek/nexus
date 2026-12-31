@@ -184,3 +184,11 @@ original event metadata and recorded parent/version. Linked SOS events open
 with their source evidence expanded. No nesting is inferred from
 time adjacency, and model-only instrumentation is not relabeled as missing tool
 execution. Presentation changes do not enable payload capture.
+
+## Internal hooks
+
+The project’s [internal hooks](hooks.md) can subscribe to `trace.event`. Each
+newly accepted event carries its original event ID, a subject derived from the
+application, environment and trace ID, and a state such as
+`tool_finished.failed`. Batch retries and reprojected records add no events.
+The handler receives metadata only.

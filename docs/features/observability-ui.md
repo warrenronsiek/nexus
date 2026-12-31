@@ -50,10 +50,14 @@ sample truncation, names counterpart sessions where retained, and links to their
 Coordination views. It keeps current activity separate from contribution
 provenance and preserves a labeled stale snapshot when that supplemental read fails.
 
-The [Hooks](hooks.md#inspect-hook-runs) destination shows retained, project-scoped
-run receipts. Filter by exact hook ID, source, action state, and UTC dates. A
-selected run shows the recorded revision, ordered action states, and attempt
-timestamps. A leased action can be waiting for local review or start. The
+The [Hooks](hooks.md#inspect-registered-hooks-and-runs) destination shows
+project-scoped definitions and retained run receipts. Definitions display the
+event, condition, firing policy, and routes for each internal subscription.
+Filter runs by exact hook ID, source, action state, and UTC dates. A selected
+run shows the original firing evidence, revision, ordered action states, and
+attempt timestamps. Internal firings show the relevant counts or elapsed time
+and link to the source ticket, SOS issue, papercut, or work activity when
+available. A leased action can be waiting for local review or start. The
 runner holds its exact approval receipt. Structured output and attempt log
 pages require browser content access to be enabled on the serving process.
 

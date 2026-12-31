@@ -1,5 +1,7 @@
 // @feature persistence
 // @feature evals
+// @feature hooks
+// @spec docs/features/hooks.md
 // @spec docs/features/persistence.md
 // @spec docs/features/evals.md
 // @entrypoint Store::record_eval_bundle
@@ -17,6 +19,7 @@ use super::schema::{eval_links, eval_records};
 use super::Store;
 use crate::evals::validation::{identity, MAX_BUNDLE_RECORDS};
 use crate::evals::*;
+use crate::hooks::{DomainEvent, DomainFact};
 use anyhow::{bail, Context, Result};
 use chrono::Utc;
 use diesel::prelude::*;
@@ -139,10 +142,15 @@ impl<'a> Publication<'a> {
         Ok(publication)
     }
     fn write_records(&self, connection: &mut DbConnection) -> Result<()> {
-        for (_, row) in &self.entries {
+        let subscribed = !self.entries.is_empty()
+            && super::hooks::listening(connection, self.project, DomainEvent::EvalRecorded)?;
+        for (input, row) in &self.entries {
             diesel::insert_into(eval_records::table)
                 .values(*row)
                 .execute(connection)?;
+            if subscribed && input.source.is_none() {
+                super::hooks::publish_subscribed(connection, self.project, eval_fact(input))?;
+            }
         }
         Ok(())
     }
@@ -169,6 +177,27 @@ impl<'a> Publication<'a> {
         }
         Ok(())
     }
+}
+
+fn eval_fact(input: &EvalRecordInput) -> DomainFact {
+    let kind = input.body.kind().as_str();
+    let (subject, status) = match &input.body {
+        EvalBody::Run(run) => (run.suite_id.as_str(), Some(run.state.as_str())),
+        EvalBody::Trial(trial) => (trial.case_id.as_str(), Some(trial.state.as_str())),
+        EvalBody::Attempt(attempt) => (attempt.trial_id.as_str(), Some(attempt.state.as_str())),
+        EvalBody::Lifecycle(change) => (change.subject.record_id(), Some(change.state.as_str())),
+        EvalBody::Grade(grade) => (grade.grader_id.as_str(), Some(grade.state.as_str())),
+        EvalBody::Decision(decision) => {
+            (decision.subject_id.as_str(), Some(decision.state.as_str()))
+        }
+        EvalBody::Verification(check) => (check.artifact_id.as_str(), Some(check.state.as_str())),
+        _ => (input.id.as_str(), None),
+    };
+    let state = status.map_or_else(|| kind.to_owned(), |status| format!("{kind}.{status}"));
+    DomainFact::new(DomainEvent::EvalRecorded, subject)
+        .record(&input.id)
+        .state(&state)
+        .at(input.occurred_at)
 }
 
 fn is_replay(connection: &mut DbConnection, row: &RecordRow) -> Result<bool> {

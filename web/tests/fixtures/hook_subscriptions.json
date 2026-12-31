@@ -9,6 +9,34 @@
       "cooldown_seconds": 60,
       "retry_after": null,
       "actions": [{"capability": "remediate", "project": "application"}]
+    },
+    {
+      "id": "overdue-ticket",
+      "revision": "ticket-policy",
+      "enabled": true,
+      "event": "ticket.opened",
+      "condition": {"type": "elapsed", "seconds": 604800, "state": "open"},
+      "firing": "once_per_subject",
+      "actions": [{"capability": "investigate", "project": "application"}]
+    },
+    {
+      "id": "repeated-bug",
+      "revision": "bug-policy",
+      "enabled": true,
+      "event": "sos.issue_report_count_changed",
+      "condition": {"type": "threshold_crossing", "field": "/report_count", "operator": "exceeds", "value": 10},
+      "firing": "once_per_subject",
+      "threshold": 11,
+      "actions": [{"capability": "investigate", "project": "application"}]
+    },
+    {
+      "id": "resolution",
+      "revision": "resolution-policy",
+      "enabled": true,
+      "event": "ticket.entry_added",
+      "condition": {"type": "event", "state": "resolution"},
+      "firing": "per_event",
+      "actions": [{"capability": "notify", "project": "application"}]
     }
   ],
   "webhooks": [

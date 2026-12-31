@@ -86,3 +86,8 @@ review of an exact revision, staged diff, or release, retain that exact subject
 and attach the ticket as evidence. Read the Audit run for its observed result,
 findings, and follow-up. An outcome written by the implementing agent is its
 own record.
+
+For overdue investigations, use [nexus-hooks](../nexus-hooks/SKILL.md)
+with `ticket.opened`. A `resolution` entry satisfies the outstanding-work
+check. Use `ticket.entry_added` to react to plans, comments, addenda or
+resolutions and `ticket.tagged` or `ticket.linked` for new associations.

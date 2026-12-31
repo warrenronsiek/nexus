@@ -17,11 +17,11 @@ use super::records::{
     PapercutUpvoteRow, MAX_TEXT_BYTES, MAX_TITLE_BYTES,
 };
 use super::registry;
-use crate::hooks::PapercutTransition;
+use crate::hooks::{DomainEvent, DomainFact, PapercutTransition};
 use crate::papercuts::{Papercut, PapercutActor, PapercutReportResult, PapercutUpvote};
 use crate::persistence::backend::DbConnection;
 use crate::persistence::hooks::{
-    count_papercut_votes, publish_papercut_transition, records_papercut_changes,
+    count_papercut_votes, publish, publish_papercut_transition, records_papercut_changes,
 };
 use anyhow::{Context, Result};
 use chrono::Utc;
@@ -340,6 +340,7 @@ fn resolve_transaction(
             "actor": write.actor,
         }),
     )?;
+    publish_status(connection, &canonical, "resolved", &write.now)?;
     Ok(canonical.id)
 }
 
@@ -360,6 +361,29 @@ fn append_occurrence(connection: &mut DbConnection, write: OccurrenceWrite<'_>) 
 }
 
 fn publish_occurrence(
+    connection: &mut DbConnection,
+    write: &OccurrenceWrite<'_>,
+    id: &str,
+) -> Result<()> {
+    let (event, state) = match write.kind {
+        OccurrenceKind::Report { created: true, .. } => (DomainEvent::PapercutReported, "created"),
+        OccurrenceKind::Report { created: false, .. } => {
+            (DomainEvent::PapercutReported, "repeated")
+        }
+        OccurrenceKind::Upvote { .. } => (DomainEvent::PapercutChanged, "upvoted"),
+    };
+    publish(
+        connection,
+        write.project_id,
+        DomainFact::new(event, &write.canonical.id)
+            .record(id)
+            .state(state)
+            .at(write.now.parse()?),
+    )?;
+    publish_vote_count(connection, write, id)
+}
+
+fn publish_vote_count(
     connection: &mut DbConnection,
     write: &OccurrenceWrite<'_>,
     id: &str,
@@ -473,8 +497,24 @@ pub(super) fn reopen_papercut(
                 "actor": actor,
             }),
         )?;
+        publish_status(connection, papercut, "reopened", now)?;
     }
     Ok(())
+}
+
+fn publish_status(
+    connection: &mut DbConnection,
+    papercut: &PapercutRow,
+    state: &str,
+    now: &str,
+) -> Result<()> {
+    publish(
+        connection,
+        &papercut.project_id,
+        DomainFact::new(DomainEvent::PapercutChanged, &papercut.id)
+            .state(state)
+            .at(now.parse()?),
+    )
 }
 
 pub(super) fn touch_papercut(

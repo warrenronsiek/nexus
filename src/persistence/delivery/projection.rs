@@ -95,7 +95,7 @@ fn fresh(body: DeliveryBody, observation: &DeliveryObservation) -> DeliveryRecor
     }
 }
 
-fn state<T: serde::Serialize>(value: &T) -> String {
+pub(super) fn state<T: serde::Serialize>(value: &T) -> String {
     serde_json::to_value(value)
         .expect("typed enum serialization")
         .as_str()

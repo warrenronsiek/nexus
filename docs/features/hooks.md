@@ -43,51 +43,213 @@ MCP also serves the
 bundled guides at `nexus://skills/nexus-hooks` and
 `nexus://skills/nexus-execution`.
 
-`nexus hooks papercut-event-schema` describes the payload for
-`papercut.upvote_count_changed`. A `reaches 10` condition fires when the prior
-count is below ten and the new count is at least ten. The registry records
-committed count changes from reports, upvotes, and consolidation while a
-subscription is active.
+## Internal events
 
-Apply a papercut manifest with
-`nexus hooks apply MANIFEST --state-dir DIR --database DB`. The installed
-policy must authorize this source and bind each action to the same canonical
-project. Activation is prospective. Reapplying the same revision preserves
-pending transitions, and applying a disabled definition pauses the subscription.
-The service consumes committed transitions in batches. Cursor progress, each
-firing receipt, and its ordered run are committed together. Each stable hook
-fires once per canonical papercut and threshold, including aliases created by
-consolidation. Reopening a papercut preserves that lifetime. The local worker
-requires exact assignment approval before execution.
-When the execution queue is full, the subscription keeps the blocked crossing
-pending and retries after five seconds. Earlier processed transitions commit
-normally. Other ready subscriptions can continue while it waits.
+The service publishes bounded facts in the transaction that records a change
+when a project has an enabled subscription for that source. The daemon and
+PostgreSQL controller evaluate those facts asynchronously. Each hook names an
+event, project alias, condition, firing policy, and ordered actions. Include
+the exact event name in each capability's `source_allowlist` and use
+`approval = "required"`. The trigger and all actions must resolve to the same
+canonical project. The executor uses the pinned policy, runner selector, and
+local approval for the exact assignment. A hook can request an investigation.
+An agent with the appropriate access can record a resolution after checking
+the evidence.
 
-Set `cooldown_seconds` in `[trigger.firing]` to wait between automatic
-firings from distinct subjects. Values range from 1 to 86400 seconds. The
-cooldown uses the most recent committed automatic firing of this project and
-hook across revisions. The cursor holds a qualifying crossing until it is
-eligible, including after a restart. Omit the field to allow distinct subjects
-to queue without a cooldown. An explicit replay remains subject to queue
-capacity and runner approval.
+### More than ten reports of one bug
 
-The committed transition ID correlates the original threshold crossing with
-its firing receipt and run. Explicit replays link to that original run. The
-workspace executors have no Nexus event-publishing channel. The hosted
-provider gateway authorizes only the model's inference endpoints. In this
-release an action cannot enqueue another hook event as part of its run.
+SOS groups reports by issue at triage. The crossing uses the number of
+distinct reports linked to that issue, including its first report. Reports
+awaiting triage contribute only when linked. Counts span resolution and
+reopening. The following definition requests a single investigation on the
+eleventh link. Replace `backend` and `investigate` with installed aliases.
+The capability must accept the string `subject` and integer `count`.
 
-On PostgreSQL, a controller operator can apply or pause the same policy with
-`nexus-server papercut-hook-apply --manifest MANIFEST --state-dir POLICY`.
+```toml
+version = 1
+id = "repeated-bug"
+enabled = true
+
+[trigger]
+type = "internal"
+project = "backend"
+event = "sos.issue_report_count_changed"
+
+[trigger.condition]
+type = "threshold_crossing"
+field = "/report_count"
+operator = "exceeds"
+value = 10
+
+[trigger.firing]
+policy = "once_per_subject"
+subject = "/subject_id"
+
+[[actions]]
+capability = "investigate"
+project = "backend"
+
+[actions.inputs]
+subject = { event = "/subject_id" }
+count = { event = "/report_count" }
+```
+
+Save the following as `report.json` and run
+`nexus hooks test repeated-bug.toml --input report.json` to inspect the action.
+
+```json
+{
+  "project_id": "project-a",
+  "transition_id": "event-11",
+  "subject_id": "issue-7",
+  "record_id": "report-11",
+  "state": "linked",
+  "occurred_at": "2026-12-01T12:00:00Z",
+  "previous_count": 10,
+  "report_count": 11
+}
+```
+
+### Unresolved tickets and long-running commands
+
+For these two examples, use the following manifest and a capability that
+accepts the string `subject` and integer `age_seconds`. The ticket starts its
+clock at creation. Any resolution entry satisfies the deadline, including
+one written while the controller was offline. A plan, comment, or linked PR
+does not resolve the ticket.
+
+```toml
+version = 1
+id = "unresolved-ticket"
+enabled = true
+
+[trigger]
+type = "internal"
+project = "backend"
+event = "ticket.opened"
+
+[trigger.condition]
+type = "elapsed"
+seconds = 604800
+
+[trigger.firing]
+policy = "once_per_subject"
+subject = "/subject_id"
+
+[[actions]]
+capability = "investigate"
+project = "backend"
+
+[actions.inputs]
+subject = { event = "/subject_id" }
+age_seconds = { event = "/elapsed_seconds" }
+```
+
+For three hours of shell execution, use a distinct ID such as
+`long-shell` and replace the two trigger tables with the following.
+
+```toml
+[trigger]
+type = "internal"
+project = "backend"
+event = "work.activity_started"
+
+[trigger.condition]
+type = "elapsed"
+state = "shell"
+seconds = 10800
+```
+
+The clock starts at the observed execution boundary. At dispatch Nexus
+rechecks the start and the available activity and session completion evidence.
+A missing finish can indicate a capture gap. The assignment identifies the
+activity for investigation. The hook never terminates the command.
+
+### Conditions and firing policies
+
+Use `nexus hooks events` or `hook_events` to discover each source's condition
+types, firing policies, count and subject fields, and JSON schemas. The
+following rules apply to the shared domain payload.
+
+- `event` matches each committed change. An optional `state` restricts any
+  condition to an exact machine label. For example, use `ticket.entry_added`
+  with `state = "resolution"` and `policy = "per_event"` to react to each
+  resolution.
+- `threshold_crossing` with `operator = "reaches"` compares the prior count
+  below the cutoff with the new count at or above it. `exceeds` requires the
+  new count to be strictly greater than the cutoff and the prior count at or
+  below it. Both include jumps across the boundary. Use `/count` for the
+  number of matching events per subject since activation. `/report_count`
+  and `/upvote_count` use the owning registries' lifetime totals.
+- `elapsed` takes 1 to 31,536,000 seconds. It schedules a durable deadline
+  from `occurred_at`. Open tickets, work starts, open SOS issues, papercut
+  reports, active sessions and open conflicts have a current-state check.
+  Other sources delay the reaction to the recorded event. A preview uses
+  the supplied `elapsed_seconds` and does not query live state.
+- `once_per_subject` takes `subject = "/subject_id"`. An action or policy
+  edit preserves the receipt for the same hook, event, condition and
+  subject. `per_event` omits `subject` and gives each matching transition
+  its own run. Both accept `cooldown_seconds` from 1 to 86400.
+- Inputs may select `/project_id`, `/transition_id`, `/subject_id`,
+  `/record_id`, `/state` and `/occurred_at`. The subject groups related
+  records. The record identifies the observation when available. A
+  threshold also supplies `/previous_count` and the selected count.
+  Elapsed rules supply `/elapsed_seconds` at evaluation. Source payloads
+  omit raw prompts, command lines, report text, transcript content and
+  credentials. IDs and labels remain untrusted data.
+
+The original `papercut.upvote_count_changed` contract retains its own
+`/papercut_id`, `/previous_upvote_count` and `/upvote_count` fields and
+once-per-canonical-subject semantics. `nexus hooks papercut-event-schema`
+prints the payload. Consolidation preserves prior firings across aliases.
+
+### Sources
+
+| Domain | Event names and grouping |
+| --- | --- |
+| Tickets | `ticket.opened`, `ticket.entry_added`, `ticket.linked`, `ticket.tagged` by ticket |
+| SOS | `sos.reported`, `sos.triage_failed` by report, `sos.issue_changed`, `sos.issue_report_count_changed` by issue |
+| Papercuts | `papercut.reported`, `papercut.changed`, `papercut.upvote_count_changed` by canonical issue |
+| Work | `work.observed`, `work.activity_started`, `work.finished` by activity or session |
+| Coordination | `session.seen`, `session.stopped`, `session.prompt_received`, `tool.inspected`, `tool.completed`, `advisory.ignored`, `git.reconciled`, `claim.released` by session, `claim.created` by claim, `conflict.changed` by conflict |
+| Delivery | `delivery.observed`, `delivery.watch_poll` by delivery subject or watch |
+| Code | `code_concern.observed` by concern, `code_map.published` by producer and measure |
+| Evaluations and audits | `eval.recorded` by record, `eval.blob_changed` by digest, `audit.recorded` by control |
+| Project memory | `memory.added`, `memory.compaction` by memory space |
+| Traces | `trace.event` by application, environment and trace |
+| Usage | `usage.observed`, `analytics.call`, `analytics.action`, `analytics.inventory`, `analytics.taxonomy_changed`, `analytics.skill_document_changed` |
+| Execution | `execution.changed` by run for manual and signed deliveries |
+
+See each feature specification for the corresponding state labels. Counts
+follow committed event order, including within ingestion batches. Historical
+imports, projection rebuilds, global memory and global taxonomy changes do
+not generate project events. Automatic hook runs and replays cannot trigger
+another hook through their execution timeline.
+
+### Activation and recovery
+
+Use `nexus hooks apply MANIFEST --state-dir POLICY --database DB` locally or
+`nexus-server hook-apply --manifest MANIFEST --state-dir POLICY` on PostgreSQL.
+Activation is prospective. A new revision starts at the current watermark
+and discards pending deadlines and occurrence counters. An identical
+reapply preserves pending work. Apply a disabled revision to pause new runs.
+Already queued work retains its original policy and approvals.
+
+The consumer processes bounded batches, rotating among ready subscriptions.
+It advances the cursor in the same transaction as timer or counter changes,
+firing receipts and run admission. A full queue defers the crossing or
+deadline for five seconds. A cooldown uses the last automatic firing across
+revisions. Both survive restarts. Explicit replay retains the original
+evidence and does not rearm the subscription.
 
 ## Inspect registered hooks and runs
 
 Use `nexus hooks list` through the configured service, or call
 `nexus_execution_read` with `kind = "hook_subscriptions"`. Inspect the
 active revision, enabled state, capability and project aliases, and
-papercut threshold, cooldown, and next retry when present. Pass the returned
+source, condition, firing policy, cooldown, and next retry when present. Pass the returned
 `next_after` to `--after` or the MCP `after` field for the next page of
-papercut subscriptions.
+internal subscriptions.
 
 The same request shows the serving node's loaded, signed webhook routes for the
 bound project, including the endpoint path and signing protocol. The response
@@ -97,8 +259,8 @@ entry to its filtered run history.
 
 With direct operator database access, run
 `nexus hooks subscriptions --project-id PROJECT --database DB` or
-`nexus-server papercut-hook-list --project-id PROJECT`. These offline commands
-read applied papercut subscriptions. Use the serving-node read to see which
+`nexus-server hook-list --project-id PROJECT`. These offline commands
+read applied internal subscriptions. Use the serving-node read to see which
 signed routes that process loaded.
 
 The authenticated **Hooks** screen shows run receipts for the selected
@@ -126,15 +288,16 @@ Provide the original event bytes and the currently installed, enabled hook.
 Nexus checks the original source, hook ID, and project before queueing a new
 run using the current policy. Preserve `UUID` across retries of the request.
 
-For a committed papercut firing, use the local replay command without
-`--input`. On PostgreSQL, use `nexus-server papercut-hook-replay RUN_ID
+For a committed internal firing, use the local replay command without
+`--input`. On PostgreSQL, use `nexus-server hook-replay RUN_ID
 --project-id PROJECT --operation-id UUID --manifest MANIFEST --state-dir POLICY`.
-Select the original firing run and supply the same enabled revision that is
-currently applied. Nexus retrieves the retained count transition, checks the
-current threshold, and resolves the subject to its current canonical papercut
-in the same transaction as enqueue. Replay leaves the original firing and
-subscription cursor intact. The run detail shows the original transition,
-counts, subject and condition revision.
+The previous `papercut-hook-apply`, `papercut-hook-list` and
+`papercut-hook-replay` commands remain aliases. Select the original firing run
+and supply the currently applied enabled revision. Nexus rechecks the retained
+transition against that condition. Papercut replay resolves the subject to
+its current canonical issue. A replay leaves the original firing and cursor
+intact, and requires independent approval. The run detail shows the original
+transition, subject and condition revision.
 
 ## Dedicated signed webhook ingress
 

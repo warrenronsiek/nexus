@@ -1,3 +1,5 @@
+// @feature hooks
+// @spec docs/features/hooks.md
 // @feature persistence
 // @feature coordination
 // @spec docs/features/persistence.md
@@ -40,6 +42,13 @@ fn release_claims_transaction(
             Some(session_key),
             "claims_released",
             json!({"path":released_path(release),"count":count}),
+        )?;
+    }
+    if count > 0 {
+        super::hooks::publish(
+            connection,
+            project_key,
+            crate::hooks::DomainFact::new(crate::hooks::DomainEvent::ClaimsReleased, session_key),
         )?;
     }
     Ok(count)

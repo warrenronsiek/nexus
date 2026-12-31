@@ -24,6 +24,11 @@ separate limit of 32. Counts include queued and active runs. Admission checks
 an existing receipt before checking capacity, so retrying an accepted
 delivery still returns its run ID while the queue is full.
 
+The [internal hook](hooks.md#internal-events) source `execution.changed`
+reports manual and webhook execution transitions by run ID. Its state is
+the transition kind. Internal runs and replays are excluded to prevent
+feedback loops. Internal assignments require exact local approval.
+
 Read a local run with
 `nexus execution inspect RUN_ID --project-id PROJECT_ID --database DB`. The
 project must match the recorded run. The report includes source, hook revision,

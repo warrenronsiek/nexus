@@ -142,3 +142,11 @@ health before drawing conclusions. A useful handoff identifies concrete repeated
 work, the observed supplied alternatives, and what evidence is missing. Verify
 both a named script and an inline operation, inventory with a genuinely unused
 tool, and unavailable capture that preserves the workload.
+
+## Internal hooks
+
+Use `usage.observed` to react to capability outcomes, or `analytics.call` and
+`analytics.action` for observed calls and individual operations. Filter by the
+outcome to count completions separately from starts.
+See [nexus-hooks](../nexus-hooks/SKILL.md) for event schemas and trigger
+configuration.

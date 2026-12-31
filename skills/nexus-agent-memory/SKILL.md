@@ -109,3 +109,10 @@ Memory can point to those records; it does not replace their evidence. Inspect
 notes, summaries, and health through the Memory tab described in
 [nexus-observability](../nexus-observability/SKILL.md). Use
 [nexus](../nexus/SKILL.md) for feature selection.
+
+## Internal hooks
+
+Use `memory.added` for new project notes and `memory.compaction` for summary
+creation or provider outcomes. Global notes stay outside project subscriptions.
+See [nexus-hooks](../nexus-hooks/SKILL.md) for event schemas and trigger
+configuration.

@@ -3,7 +3,7 @@
 // @feature persistence
 // @spec docs/features/persistence.md
 use super::{execution, firings, DbConnection};
-use crate::{hooks::PapercutHookRegistration, persistence::schema::execution_runs as runs};
+use crate::{hooks::InternalHookRegistration, persistence::schema::execution_runs as runs};
 use anyhow::Result;
 use chrono::{DateTime, TimeDelta, Utc};
 use diesel::{dsl::exists, prelude::*};
@@ -11,7 +11,7 @@ use diesel::{dsl::exists, prelude::*};
 /// Use the most recent automatic firing. Replays never make a new firing receipt.
 pub(super) fn next_firing_at(
     connection: &mut DbConnection,
-    hook: &PapercutHookRegistration,
+    hook: &InternalHookRegistration,
     now: DateTime<Utc>,
 ) -> Result<Option<DateTime<Utc>>> {
     let Some(seconds) = hook.cooldown_seconds else {
@@ -26,7 +26,7 @@ pub(super) fn next_firing_at(
 
 fn latest_firing(
     connection: &mut DbConnection,
-    hook: &PapercutHookRegistration,
+    hook: &InternalHookRegistration,
     after: DateTime<Utc>,
 ) -> QueryResult<Option<String>> {
     let firing = firings::table

@@ -1,10 +1,13 @@
 // @feature code-concerns
+// @feature hooks
+// @spec docs/features/hooks.md
 // @feature persistence
 // @spec docs/features/code-concerns.md
 // @spec docs/features/persistence.md
 use super::{counts::stamp, declarations, duplicates, indexing, projection, queries, rows::*};
 use crate::code_concerns::*;
-use crate::persistence::{backend::DbConnection, schema::concern_observations as o};
+use crate::hooks::{DomainEvent, DomainFact};
+use crate::persistence::{backend::DbConnection, hooks, schema::concern_observations as o};
 use anyhow::{ensure, Result};
 use chrono::Utc;
 use diesel::prelude::*;
@@ -72,8 +75,25 @@ impl<'a> Publication<'a> {
     }
     pub fn publish(&self, connection: &mut DbConnection) -> Result<ConcernResponse> {
         let mut batch = Batch::default();
+        let subscribed = self.context.imports.is_empty()
+            && hooks::listening(
+                connection,
+                self.context.project,
+                DomainEvent::ConcernObserved,
+            )?;
         for input in self.inputs {
-            batch.accept(self.publish_one(connection, input)?);
+            let accepted = self.publish_one(connection, input)?;
+            if let Some(subject) = accepted.changed.as_deref().filter(|_| subscribed) {
+                hooks::publish_subscribed(
+                    connection,
+                    self.context.project,
+                    DomainFact::new(DomainEvent::ConcernObserved, subject)
+                        .record(&input.id)
+                        .state(input.body.kind())
+                        .at(input.occurred_at.unwrap_or(input.observed_at)),
+                )?;
+            }
+            batch.accept(accepted);
         }
         self.refresh(connection, &batch.touched)?;
         Ok(ConcernResponse::Recorded {

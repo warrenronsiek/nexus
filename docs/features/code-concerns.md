@@ -184,3 +184,11 @@ looks for one pinned location or feature in the concern's retained evidence,
 then applies the delivery resolver's qualification and ambiguity rules.
 Explicit origin selectors can supply context when the concern has several
 locations or missing attribution.
+
+## Internal hooks
+
+The `code_concern.observed` [internal hook](hooks.md) receives the canonical
+concern ID at publication, observation ID and event kind, such as `reported`,
+`encountered` or `resolved`. Counts track matching observations. Known failure
+deduplication can give a different number of source occurrences. Imported
+history and exact retries do not generate new events.

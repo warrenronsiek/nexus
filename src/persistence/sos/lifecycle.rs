@@ -1,3 +1,5 @@
+// @feature hooks
+// @spec docs/features/hooks.md
 // @feature sos
 // @feature persistence
 // @spec docs/features/sos.md
@@ -5,7 +7,9 @@
 use super::projections::load_issue;
 use super::records::NewSosLifecycle;
 use crate::config::canonical_project_id;
+use crate::hooks::{DomainEvent, DomainFact};
 use crate::persistence::backend::DbConnection;
+use crate::persistence::hooks::publish;
 use crate::persistence::schema::{sos_issue_lifecycle, sos_issues};
 use crate::persistence::store::append_event;
 use crate::persistence::transaction::{transaction, TransactionMode};
@@ -181,5 +185,12 @@ pub(super) fn insert_lifecycle(
             created_at: write.created_at,
         })
         .execute(connection)?;
-    Ok(())
+    publish(
+        connection,
+        write.project_id,
+        DomainFact::new(DomainEvent::SosIssueChanged, write.issue_id)
+            .record(&id)
+            .state(&write.transition.to_string())
+            .at(write.created_at.parse()?),
+    )
 }

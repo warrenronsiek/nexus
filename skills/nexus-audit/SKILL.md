@@ -130,3 +130,10 @@ control or version filter, and select a chart bar or run to inspect recorded
 executions and follow-up. When both date fields are blank, the range sets the
 lower bound. The presets are 24 hours, 7 days, 14 days, and 30 days, with seven
 days as the initial selection.
+
+## Internal hooks
+
+Use `audit.recorded` with a state such as `run.failed` to react to new records
+by control key. Read the run by record ID before interpreting findings.
+See [nexus-hooks](../nexus-hooks/SKILL.md) for event schemas and trigger
+configuration.

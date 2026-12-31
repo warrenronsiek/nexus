@@ -40,42 +40,66 @@ enum Trigger {
         idempotency_key: String,
     },
     Internal {
-        event: InternalEvent,
+        event: DomainEvent,
         project: String,
         condition: Condition,
         firing: Firing,
     },
 }
 
-#[derive(Serialize, Deserialize, JsonSchema)]
-enum InternalEvent {
-    #[serde(rename = "papercut.upvote_count_changed")]
-    PapercutUpvoteCountChanged,
-}
+mod domain;
+pub(crate) use domain::{DomainEvent, DomainFact, DomainTransition};
 
-#[derive(Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
-enum Condition {
+pub(crate) enum Condition {
+    Event {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        state: Option<String>,
+    },
     ThresholdCrossing {
         field: CountField,
         operator: ThresholdOperator,
         value: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        state: Option<String>,
+    },
+    Elapsed {
+        #[schemars(range(min = 1, max = 31536000))]
+        seconds: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        state: Option<String>,
     },
 }
 
-#[derive(Serialize, Deserialize, JsonSchema)]
-enum CountField {
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub(crate) enum CountField {
     #[serde(rename = "/upvote_count")]
     UpvoteCount,
+    #[serde(rename = "/report_count")]
+    ReportCount,
+    #[serde(rename = "/count")]
+    Count,
 }
 
-#[derive(Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
-enum ThresholdOperator {
+pub(crate) enum ThresholdOperator {
     Reaches,
+    Exceeds,
 }
 
-#[derive(Serialize, Deserialize, JsonSchema)]
+impl ThresholdOperator {
+    fn crossing_at(self, value: u64) -> Option<i64> {
+        let value = i64::try_from(value).ok()?;
+        match self {
+            Self::Reaches => (value > 0).then_some(value),
+            Self::Exceeds => value.checked_add(1),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "policy", rename_all = "snake_case", deny_unknown_fields)]
 enum Firing {
     OncePerSubject {
@@ -84,12 +108,19 @@ enum Firing {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cooldown_seconds: Option<u32>,
     },
+    PerEvent {
+        #[schemars(range(min = 1, max = 86400))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cooldown_seconds: Option<u32>,
+    },
 }
 
-#[derive(Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 enum SubjectField {
     #[serde(rename = "/papercut_id")]
     PapercutId,
+    #[serde(rename = "/subject_id")]
+    SubjectId,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -225,17 +256,18 @@ pub(crate) mod ingress;
 mod local;
 #[cfg(feature = "sqlite")]
 pub use local::{replay_local_hook, trigger_local_hook};
-mod papercut;
+mod internal;
 mod replay;
 pub use replay::{replay_external_hook, HookReplayTarget};
 mod result_bindings;
-#[cfg(feature = "sqlite")]
-pub use papercut::install_local_papercut_hook;
-pub use papercut::{
-    apply_papercut_hook, compile_papercut_hook, HookActionRoute, HookSubscriptionPage,
-    HookSubscriptionReport, PapercutFiringReport, PapercutHookRegistration,
+pub(crate) use internal::PAPERCUT_TRANSITION_KIND;
+pub use internal::{
+    apply_internal_hook, apply_papercut_hook, compile_internal_hook, compile_papercut_hook,
+    DomainFiringReport, HookActionRoute, HookSubscriptionPage, HookSubscriptionReport,
+    InternalHookRegistration, PapercutFiringReport, PapercutHookRegistration,
 };
-pub(crate) use papercut::{PAPERCUT_SOURCE, PAPERCUT_TRANSITION_KIND};
+#[cfg(feature = "sqlite")]
+pub use internal::{install_local_internal_hook, install_local_papercut_hook};
 
 impl LoadedHook {
     fn read(path: &Path) -> Result<Self> {
@@ -327,24 +359,75 @@ impl LoadedHook {
                     .context("event is missing a bounded delivery ID")?;
                 Ok((id.to_owned(), true))
             }
-            Trigger::Internal { condition, .. } => condition.evaluate(payload),
+            Trigger::Internal {
+                event, condition, ..
+            } => condition.evaluate(*event, payload),
         }
     }
 }
 
 impl Condition {
-    fn evaluate(&self, payload: &Value) -> Result<(String, bool)> {
-        let event =
-            PapercutTransition::deserialize(payload).context("decode papercut transition")?;
-        ensure!(
-            identity(&event.transition_id)
-                && identity(&event.papercut_id)
-                && canonical_project_id(&event.project_id) == Ok(event.project_id.as_str()),
-            "invalid papercut transition identity"
-        );
-        let Self::ThresholdCrossing { value, .. } = self;
-        let crossed = event.crosses(*value);
-        Ok((event.transition_id, crossed))
+    fn evaluate(&self, event: DomainEvent, payload: &Value) -> Result<(String, bool)> {
+        if event == DomainEvent::PapercutUpvoteCountChanged {
+            let transition =
+                PapercutTransition::deserialize(payload).context("decode papercut transition")?;
+            ensure!(
+                identity(&transition.transition_id)
+                    && identity(&transition.papercut_id)
+                    && canonical_project_id(&transition.project_id)
+                        == Ok(transition.project_id.as_str()),
+                "invalid papercut transition identity"
+            );
+            let crossed = transition.crosses(self.threshold() as u64);
+            return Ok((transition.transition_id, crossed));
+        }
+        let transition =
+            DomainTransition::deserialize(payload).context("decode internal transition")?;
+        transition.validate(event)?;
+        let matched = self.matches(&transition)?;
+        Ok((transition.transition_id, matched))
+    }
+
+    pub(crate) fn threshold(&self) -> i64 {
+        match self {
+            Self::ThresholdCrossing {
+                operator, value, ..
+            } => operator.crossing_at(*value).unwrap_or_default(),
+            _ => 0,
+        }
+    }
+
+    pub(crate) fn accepts_state(&self, state: &str) -> bool {
+        let expected = match self {
+            Self::Event { state }
+            | Self::Elapsed { state, .. }
+            | Self::ThresholdCrossing { state, .. } => state,
+        };
+        expected.as_deref().is_none_or(|expected| expected == state)
+    }
+
+    pub(crate) fn matches(&self, transition: &DomainTransition) -> Result<bool> {
+        if !self.accepts_state(&transition.state) {
+            return Ok(false);
+        }
+        match self {
+            Self::Event { .. } => Ok(true),
+            Self::ThresholdCrossing { .. } => {
+                let previous = transition
+                    .previous_count
+                    .context("missing previous_count")?;
+                let current = transition
+                    .report_count
+                    .or(transition.count)
+                    .context("missing count")?;
+                let threshold = self.threshold() as u64;
+                Ok(previous < threshold && current >= threshold)
+            }
+            Self::Elapsed { seconds, .. } => Ok(transition
+                .elapsed_seconds
+                .context("missing elapsed_seconds")?
+                >= u64::from(*seconds)),
+        }
     }
 }
 
@@ -400,24 +483,44 @@ impl Trigger {
                 idempotency_key,
                 ..
             } => {
-                ensure!(valid_name(source), "invalid webhook source");
+                ensure!(
+                    valid_name(source)
+                        && !DomainEvent::ALL.iter().any(|event| event.name() == source),
+                    "invalid or reserved webhook source"
+                );
                 validate_pointer(idempotency_key)?;
             }
             Self::Internal {
                 project,
-                condition: Condition::ThresholdCrossing { value, .. },
-                firing:
+                event,
+                condition,
+                firing,
+            } => {
+                ensure!(valid_name(project), "invalid internal project");
+                event.validate(condition, firing)?;
+                let state = match condition {
+                    Condition::Event { state }
+                    | Condition::Elapsed { state, .. }
+                    | Condition::ThresholdCrossing { state, .. } => state,
+                };
+                ensure!(
+                    state.as_deref().is_none_or(valid_name),
+                    "invalid internal state filter"
+                );
+                if let Condition::Elapsed { seconds, .. } = condition {
+                    ensure!(
+                        (1..=31_536_000).contains(seconds),
+                        "elapsed seconds must be between 1 and 31536000"
+                    );
+                }
+                let cooldown = match firing {
                     Firing::OncePerSubject {
                         cooldown_seconds, ..
-                    },
-                ..
-            } => {
+                    }
+                    | Firing::PerEvent { cooldown_seconds } => cooldown_seconds,
+                };
                 ensure!(
-                    valid_name(project) && *value > 0,
-                    "invalid internal project or threshold"
-                );
-                ensure!(
-                    cooldown_seconds.is_none_or(|seconds| (1..=86400).contains(&seconds)),
+                    cooldown.is_none_or(|seconds| (1..=86400).contains(&seconds)),
                     "internal hook cooldown must be between 1 and 86400 seconds"
                 );
             }

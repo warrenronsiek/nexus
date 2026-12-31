@@ -58,6 +58,11 @@ enrolled controller and renews the machine certificate on its own task. Pending
 remote assignments wait for exact local approval. See
 [remote runner identity](remote-connectivity.md).
 
+The Unix daemon and PostgreSQL service run the internal hook consumer on
+a separate maintenance schedule. It processes committed transitions and
+due timers even when no worker is available. Host requests continue to
+use the advisory lifecycle protocol. See [internal hooks](hooks.md#internal-events).
+
 In local queue mode, a `runtime.webhook` table enables the dedicated
 [loopback signed ingress](hooks.md#dedicated-signed-webhook-ingress) alongside
 the Unix socket. Hook processing and ordinary coordination have independent

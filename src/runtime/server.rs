@@ -182,7 +182,7 @@ pub async fn serve_listener(
 ) -> Result<()> {
     let _memory_scheduler = dispatch::PeriodicMaintenance::memory_consolidation(service.clone());
     let _conflict_closure = dispatch::PeriodicMaintenance::conflict_closure(service.clone());
-    let _hook_consumer = dispatch::PeriodicMaintenance::papercut_hook_consumer(service.clone());
+    let _hook_consumer = dispatch::PeriodicMaintenance::internal_hook_consumer(service.clone());
     let _execution_retention =
         dispatch::PeriodicMaintenance::execution_log_retention(service.clone());
     let _execution_expiry = dispatch::PeriodicMaintenance::execution_expiry(service.clone());
