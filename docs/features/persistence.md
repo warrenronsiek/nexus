@@ -82,6 +82,14 @@ with consumer cursors, and firing receipts bound to the source event and run.
 Portable snapshot format 13 transfers these tables. Older supported formats
 remain readable. See [hooks](hooks.md).
 
+V56 generalizes these subscriptions to internal domain events. The original
+table names and papercut receipt keys survive upgrades. A subscription pins
+its event kind, cursor and most recent service time. The transaction that
+advances the cursor also schedules deadlines, updates per-subject occurrence
+counters, or enqueues a run and records its evaluation. Portable format 24
+preserves these additions, including pending timers and counters. Older
+subscriptions default to the original papercut source.
+
 Migration V36 adds the controller-local runner identity registry. Portable
 application snapshots exclude the registry and require an import target without
 runner identity state. Machines enroll with the destination controller. See

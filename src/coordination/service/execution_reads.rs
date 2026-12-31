@@ -10,6 +10,16 @@ use crate::coordination::workspace::{self, ProjectBinding};
 use anyhow::{ensure, Context, Result};
 
 impl NexusService {
+    pub(crate) fn consume_internal_hooks(&self) {
+        let result = self
+            .store
+            .acquire(super::DatabaseOperation::Maintenance)
+            .and_then(|mut store| store.consume_internal_hook_batch(chrono::Utc::now()));
+        if let Err(error) = result {
+            eprintln!("Nexus internal hook consumer will retry: {error}");
+        }
+    }
+
     pub fn configure_webhook_registrations(
         &mut self,
         registrations: Vec<(String, crate::hooks::WebhookRegistrationReport)>,
@@ -20,7 +30,7 @@ impl NexusService {
     fn hook_subscriptions(&self, project: &str, after: Option<&str>) -> Result<ExecutionReadData> {
         let mut page = self
             .history_store()?
-            .list_papercut_hook_subscriptions(project, after)?;
+            .list_internal_hook_subscriptions(project, after)?;
         page.webhooks.extend(
             self.webhook_registrations
                 .iter()

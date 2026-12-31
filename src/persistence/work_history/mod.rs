@@ -1,11 +1,14 @@
 // @feature persistence
 // @feature work-history
+// @feature hooks
 // @spec docs/features/persistence.md
 // @spec docs/features/work-history.md
+// @spec docs/features/hooks.md
 // @entrypoint Store::work_command
 mod clock;
 mod corrections;
 mod dashboard;
+mod hook_facts;
 mod ingestion;
 mod lineage;
 mod metadata;
@@ -105,6 +108,7 @@ fn read_command(
     }
 }
 
+pub(super) use hook_facts::activity_still_running;
 pub(super) use snapshot::rebuild_snapshot;
 
 pub(super) fn session_title(

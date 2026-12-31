@@ -2,12 +2,12 @@
 // @spec docs/features/hooks.md
 // @feature persistence
 // @spec docs/features/persistence.md
-// @entrypoint Store::list_papercut_hook_subscriptions
+// @entrypoint Store::list_internal_hook_subscriptions
 // @boundary hook-registry: decode the applied immutable definition for a bounded project read.
 use super::{revisions, subscriptions, DbConnection, Store};
 use crate::{
     automation_input::valid_name,
-    hooks::{HookSubscriptionPage, HookSubscriptionReport, PapercutHookRegistration},
+    hooks::{HookSubscriptionPage, HookSubscriptionReport, InternalHookRegistration},
 };
 use anyhow::{ensure, Result};
 use diesel::prelude::*;
@@ -16,6 +16,14 @@ const PAGE_SIZE: usize = 20;
 
 impl Store {
     pub fn list_papercut_hook_subscriptions(
+        &mut self,
+        project: &str,
+        after: Option<&str>,
+    ) -> Result<HookSubscriptionPage> {
+        self.list_internal_hook_subscriptions(project, after)
+    }
+
+    pub fn list_internal_hook_subscriptions(
         &mut self,
         project: &str,
         after: Option<&str>,
@@ -76,7 +84,7 @@ fn subscriptions_for(
 
 impl Entry {
     fn report(self) -> Result<HookSubscriptionReport> {
-        let hook: PapercutHookRegistration = serde_json::from_str(&self.definition)?;
+        let hook: InternalHookRegistration = serde_json::from_str(&self.definition)?;
         let retry_after = self.retry_after.as_deref().map(str::parse).transpose()?;
         Ok(HookSubscriptionReport {
             id: self.id,
@@ -84,6 +92,13 @@ impl Entry {
             enabled: self.enabled,
             retry_after,
             threshold: u64::try_from(hook.threshold)?,
+            event: hook.event.name(),
+            condition: hook.condition(),
+            firing: if hook.per_event {
+                "per_event"
+            } else {
+                "once_per_subject"
+            },
             cooldown_seconds: hook.cooldown_seconds,
             actions: hook.action_names(),
             runner: hook.runner,

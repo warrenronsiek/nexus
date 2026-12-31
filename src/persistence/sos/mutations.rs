@@ -1,3 +1,5 @@
+// @feature hooks
+// @spec docs/features/hooks.md
 // @feature sos
 // @feature persistence
 // @spec docs/features/sos.md
@@ -5,7 +7,9 @@
 // @entrypoint Store::record_sos_report
 use super::records::{NewSosReport, SosReportRow};
 use crate::config::canonical_project_id;
+use crate::hooks::{DomainEvent, DomainFact};
 use crate::persistence::backend::DbConnection;
+use crate::persistence::hooks::publish;
 use crate::persistence::schema::sos_reports;
 use crate::persistence::store::append_event;
 use crate::persistence::transaction::{transaction, TransactionMode};
@@ -79,7 +83,11 @@ impl<'a> PreparedReport<'a> {
             "sos_reported",
             json!({"report_id": self.id}),
         )?;
-        Ok(())
+        publish(
+            connection,
+            self.project_id,
+            DomainFact::new(DomainEvent::SosReported, &self.id).at(self.created_at.parse()?),
+        )
     }
 }
 

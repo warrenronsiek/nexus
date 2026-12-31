@@ -1,9 +1,12 @@
 // @feature persistence
 // @feature evals
+// @feature hooks
+// @spec docs/features/hooks.md
 // @spec docs/features/persistence.md
 // @spec docs/features/evals.md
 use super::rows::{BlobRow, ChunkRow};
 use crate::evals::{digest_is_valid, EvalBlob, MAX_BLOB_BYTES, MAX_CHUNK_BYTES};
+use crate::hooks::{DomainEvent, DomainFact};
 use crate::persistence::backend::DbConnection;
 use crate::persistence::lookup;
 use crate::persistence::schema::{eval_blob_chunks, eval_blobs};
@@ -21,17 +24,18 @@ impl Store {
         byte_size: u64,
     ) -> Result<EvalBlob> {
         let row = prepare_blob(project, digest, byte_size)?;
-        if let Some(existing) = lookup::optional::<BlobRow, _, _>(
-            &mut self.connection,
-            eval_blobs::table,
-            (project, digest),
-        )? {
-            return replay_blob(&existing, &row);
-        }
-        diesel::insert_into(eval_blobs::table)
-            .values(&row)
-            .execute(&mut self.connection)?;
-        row.blob()
+        self.transaction(|connection| {
+            if let Some(existing) =
+                lookup::optional::<BlobRow, _, _>(connection, eval_blobs::table, (project, digest))?
+            {
+                return replay_blob(&existing, &row);
+            }
+            diesel::insert_into(eval_blobs::table)
+                .values(&row)
+                .execute(connection)?;
+            publish_blob(connection, &row, "started")?;
+            row.blob()
+        })
     }
 
     pub fn put_eval_blob_chunk(
@@ -289,10 +293,17 @@ fn finish_verification(
     if count != i64::from(blob.chunk_count) {
         bail!("blob upload is incomplete");
     }
+    if !blob.verified {
+        mark_verified(connection, &mut blob)?;
+    }
+    blob.blob()
+}
+
+fn mark_verified(connection: &mut DbConnection, blob: &mut BlobRow) -> Result<()> {
     let changed = diesel::update(
         eval_blobs::table
-            .find((project, digest))
-            .filter(eval_blobs::upload_id.eq(expected_upload_id)),
+            .find((&blob.project_id, &blob.digest))
+            .filter(eval_blobs::upload_id.eq(&blob.upload_id)),
     )
     .set(eval_blobs::verified.eq(true))
     .execute(connection)?;
@@ -300,7 +311,17 @@ fn finish_verification(
         bail!("blob upload generation changed during verification");
     }
     blob.verified = true;
-    blob.blob()
+    publish_blob(connection, blob, "verified")
+}
+
+fn publish_blob(connection: &mut DbConnection, blob: &BlobRow, state: &str) -> Result<()> {
+    crate::persistence::hooks::publish(
+        connection,
+        &blob.project_id,
+        DomainFact::new(DomainEvent::EvalBlob, &blob.digest)
+            .record(&blob.upload_id)
+            .state(state),
+    )
 }
 
 fn verify_upload_generation(
@@ -336,11 +357,12 @@ fn abort_pending(connection: &mut DbConnection, project: &str, digest: &str) -> 
         eval_blobs::table
             .find((project, digest))
             .filter(eval_blobs::verified.eq(false))
-            .filter(eval_blobs::upload_id.eq(blob.upload_id)),
+            .filter(eval_blobs::upload_id.eq(&blob.upload_id)),
     )
     .execute(connection)?;
     if changed != 1 {
         bail!("blob upload changed before abort");
     }
+    publish_blob(connection, &blob, "aborted")?;
     Ok(true)
 }

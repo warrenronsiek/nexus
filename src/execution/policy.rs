@@ -313,7 +313,7 @@ impl LocalPolicyRoutes {
         let capability = self.snapshot.capability_for(capability, project, source)?;
         ensure!(
             matches!(capability.approval, super::Approval::Required),
-            "webhook capabilities require local approval"
+            "hook capabilities require local approval"
         );
         Ok(())
     }

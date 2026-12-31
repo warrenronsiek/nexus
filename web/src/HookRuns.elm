@@ -4,6 +4,7 @@
 -- @spec docs/features/observability-ui.md
 -- @feature delivery-coordination
 -- @spec docs/features/delivery-coordination.md
+-- @boundary hook-evidence: render the read-only subscription and original firing receipts.
 module HookRuns exposing (Scope, fields, filter, filterView, scope, view)
 
 import Dict exposing (Dict)
@@ -80,7 +81,7 @@ type alias Links msg =
     { run : String -> String
     , runs : String
     , hook : String -> String
-    , papercut : String -> String
+    , subject : String -> String -> Maybe String
     , work : D.Value -> Maybe String
     , delivery : String -> String -> String
     , logs : Maybe (String -> msg)
@@ -134,9 +135,19 @@ definitionsView timestamp hook document =
                 ]
 
         subscription body =
+            let
+                trigger =
+                    case Wire.str "event" body of
+                        "" ->
+                            fact "Trigger" "Papercut upvote crossing" ++ fact "Threshold" (integer "threshold" body)
+
+                        source ->
+                            fact "Event" source
+                                ++ conditionFacts (Wire.field "condition" body)
+                                ++ fact "Firing" (humanize (Wire.str "firing" body))
+            in
             definition hook body
-                (fact "Trigger" "Papercut upvote crossing"
-                    ++ fact "Threshold" (integer "threshold" body)
+                (trigger
                     ++ fact "Cooldown (seconds)" (integer "cooldown_seconds" body)
                     ++ stamp timestamp "Retry scheduled" "retry_after" body
                 )
@@ -149,7 +160,7 @@ definitionsView timestamp hook document =
                 )
     in
     div [ class "hook-definitions" ]
-        [ group "Papercut subscriptions" "No papercut subscriptions are installed for this project." subscription (List.map .body document.rows)
+        [ group "Internal subscriptions" "No internal subscriptions are installed for this project." subscription (List.map .body document.rows)
         , group "Signed webhook routes" "The serving node has no signed webhook routes for this project." webhook (Wire.list "webhooks" document.root)
         ]
 
@@ -189,6 +200,54 @@ integer key body =
     D.decodeValue (D.field key D.int) body |> Result.map String.fromInt |> Result.withDefault ""
 
 
+duration : String -> D.Value -> String
+duration key body =
+    let
+        unit seconds size label =
+            let
+                amount = seconds // size
+            in
+            String.fromInt amount ++ " " ++ label ++ (if amount == 1 then "" else "s")
+    in
+    case D.decodeValue (D.field key D.int) body of
+        Err _ ->
+            ""
+
+        Ok seconds ->
+            [ ( 86400, "day" ), ( 3600, "hour" ), ( 60, "minute" ) ]
+                |> List.filter (\( size, _ ) -> seconds >= size && modBy size seconds == 0)
+                |> List.head
+                |> Maybe.map (\( size, label ) -> unit seconds size label)
+                |> Maybe.withDefault (unit seconds 1 "second")
+
+
+conditionFacts : D.Value -> List (Html msg)
+conditionFacts condition =
+    let
+        label =
+            case Wire.str "type" condition of
+                "elapsed" ->
+                    "After " ++ duration "seconds" condition
+
+                "threshold_crossing" ->
+                    let
+                        metric =
+                            case Wire.str "field" condition of
+                                "/report_count" -> "Report count"
+                                "/upvote_count" -> "Upvote count"
+                                _ -> "Count"
+                    in
+                    String.join " " [ metric, Wire.str "operator" condition, integer "value" condition ]
+
+                "event" ->
+                    "On event"
+
+                _ ->
+                    ""
+    in
+    fact "Condition" label ++ fact "State filter" (Wire.str "state" condition)
+
+
 runView : (String -> Html msg) -> Links msg -> D.Value -> Html msg
 runView timestamp links run =
     let
@@ -221,7 +280,7 @@ runView timestamp links run =
                         ++ stamp timestamp "Deadline" "deadline" run
                         ++ stamp timestamp "Cancel requested" "cancellation_requested_at" run
                     )
-                , conditionView timestamp links.papercut (Wire.field "papercut_firing" run)
+                , firingView timestamp links.subject run
                 , h3 [] [ text "Actions" ]
                 , ol [ class "hook-actions" ] (List.map (actionView timestamp links.logs) (Wire.list "actions" run))
                 , timelineView timestamp run
@@ -317,27 +376,51 @@ deliveryEntry timestamp link evidence =
         ]
 
 
-conditionView : (String -> Html msg) -> (String -> String) -> D.Value -> Html msg
-conditionView timestamp papercut condition =
+firingView : (String -> Html msg) -> (String -> String -> Maybe String) -> D.Value -> Html msg
+firingView timestamp location run =
     let
-        subject = Wire.str "subject_id" condition
+        source = Wire.str "source" run
+        papercut = Wire.field "papercut_firing" run
+        legacy = Wire.str "subject_id" papercut /= ""
+        firing = if legacy then papercut else Wire.field "domain_firing" run
+        subject = Wire.str "subject_id" firing
+        record = Wire.str "record_id" firing
+        subjectView =
+            case location source subject of
+                Just path -> a [ class "trace-link", href path ] [ text subject ]
+                Nothing -> text subject
 
-        count key = D.decodeValue (D.field key D.int) condition |> Result.map String.fromInt |> Result.withDefault ""
+        evidence =
+            if legacy then
+                fact "Threshold" (integer "threshold" firing)
+                    ++ fact "Previous count" (integer "previous_count" firing)
+                    ++ fact "Current count" (integer "current_count" firing)
+
+            else
+                let
+                    condition = Wire.field "condition" firing
+                    state = Wire.str "state" firing
+                in
+                conditionFacts condition
+                    ++ fact "State" (if state == Wire.str "state" condition then "" else state)
+                    ++ fact "Record ID" (if record == subject then "" else record)
+                    ++ fact "Previous count" (integer "previous_count" firing)
+                    ++ fact "Report count" (integer "report_count" firing)
+                    ++ fact "Current count" (integer "count" firing)
+                    ++ fact "Elapsed" (duration "elapsed_seconds" firing)
     in
     if subject == "" then
         text ""
 
     else
         section []
-            [ h3 [] [ text "Original papercut firing" ]
+            [ h3 [] [ text (if legacy then "Original papercut firing" else "Original internal firing") ]
             , dl [ class "evidence-facts" ]
-                ([ dt [] [ text "Papercut" ], dd [] [ a [ href (papercut subject) ] [ text subject ] ] ]
-                    ++ fact "Transition ID" (Wire.str "transition_id" condition)
-                    ++ stamp timestamp "Committed" "occurred_at" condition
-                    ++ fact "Condition revision" (Wire.str "revision" condition)
-                    ++ fact "Threshold" (count "threshold")
-                    ++ fact "Previous count" (count "previous_count")
-                    ++ fact "Current count" (count "current_count")
+                ([ dt [] [ text (if legacy then "Papercut" else "Subject") ], dd [] [ subjectView ] ]
+                    ++ evidence
+                    ++ fact "Transition ID" (Wire.str "transition_id" firing)
+                    ++ stamp timestamp (if legacy then "Committed" else "Occurred") "occurred_at" firing
+                    ++ fact "Condition revision" (Wire.str "revision" firing)
                 )
             ]
 

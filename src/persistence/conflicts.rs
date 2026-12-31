@@ -1,3 +1,5 @@
+// @feature hooks
+// @spec docs/features/hooks.md
 // @feature persistence
 // @feature coordination
 // @spec docs/features/persistence.md
@@ -125,13 +127,16 @@ impl Store {
         analysis: &AnalysisResult,
         config_hash: &str,
     ) -> Result<()> {
-        append_event(
-            &mut self.connection,
-            project_key,
-            None,
-            "conflict_analyzed",
-            json!({"conflict_id":conflict_key,"analysis":analysis,"config_hash":config_hash}),
-        )
+        self.transaction(|connection| {
+            append_event(
+                connection,
+                project_key,
+                None,
+                "conflict_analyzed",
+                json!({"conflict_id":conflict_key,"analysis":analysis,"config_hash":config_hash}),
+            )?;
+            publish_change(connection, project_key, conflict_key, "analyzed")
+        })
     }
 
     pub(crate) fn resolve_conflict(
@@ -162,6 +167,7 @@ impl Store {
                     "conflict_resolved",
                     json!({"conflict_id":conflict_key,"resolution":resolution}),
                 )?;
+                publish_change(connection, &project_key, conflict_key, "resolved")?;
             }
             Ok(true)
         })
@@ -226,6 +232,12 @@ fn replace_evidence(
     if previous.status == ConflictStatus::Open {
         return Ok(());
     }
+    publish_change(
+        connection,
+        observation.project_key,
+        observation.conflict_id,
+        "reopened",
+    )?;
     append_event(
         connection,
         observation.project_key,
@@ -268,15 +280,20 @@ pub(super) fn end_stale_conflicts(
             conflicts::updated_at.eq(&ended_at),
         ))
         .execute(connection)?;
-        append_event(
-            connection,
-            &conflict.project_id,
-            None,
-            "conflict_ended",
-            json!({"conflict_id": conflict.id, "ended_at": ended_at}),
-        )?;
+        record_end(connection, conflict, &ended_at)?;
     }
     Ok(stale.len())
+}
+
+fn record_end(connection: &mut DbConnection, conflict: &ConflictRow, ended_at: &str) -> Result<()> {
+    append_event(
+        connection,
+        &conflict.project_id,
+        None,
+        "conflict_ended",
+        json!({"conflict_id": conflict.id, "ended_at": ended_at}),
+    )?;
+    publish_change(connection, &conflict.project_id, &conflict.id, "ended")
 }
 
 /// The overlap ended when the first owner's last claim on the path was released or
@@ -354,6 +371,26 @@ fn record_occurrence(
         Some(&observation.left_claim.session_id),
         "conflict_detected",
         serde_json::to_value(observation.advisory)?,
+    )?;
+    publish_change(
+        connection,
+        observation.project_key,
+        observation.conflict_id,
+        "detected",
+    )
+}
+
+fn publish_change(
+    connection: &mut DbConnection,
+    project: &str,
+    subject: &str,
+    state: &str,
+) -> Result<()> {
+    super::hooks::publish(
+        connection,
+        project,
+        crate::hooks::DomainFact::new(crate::hooks::DomainEvent::ConflictChanged, subject)
+            .state(state),
     )
 }
 

@@ -88,6 +88,12 @@ reachability. On a phone the last-contact line moves under the identity.
 The workspace navigation icon copies `lucide-static/icons/server.svg`
 from the locked set.
 
+Hooks shows the configured event and condition on the definition and the
+original observation on the run. Keep a strict threshold distinct from a
+reached threshold. Show whole days, hours, or minutes only when they represent
+the exact number of seconds. The source link opens the subject in the same
+project. A replay retains its original firing evidence.
+
 ## Icons
 
 Pull requests uses compact registry rows. Each row names the PR, registered

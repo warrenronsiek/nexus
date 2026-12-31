@@ -1,3 +1,7 @@
+// @feature hooks
+// @spec docs/features/hooks.md
+// @feature coordination
+// @spec docs/features/coordination.md
 // @feature persistence
 // @spec docs/features/persistence.md
 // @entrypoint Store::open
@@ -13,6 +17,7 @@ use crate::coordination::domain::{
     Claim, EventRecord, IgnoredAdvisoryPolicy, PathIntent, RecordScope, SessionRecord,
     StatusCounts, ToolCompletion, ToolResultEvent,
 };
+use crate::hooks::{DomainEvent, DomainFact};
 use crate::persistence::backend::{DbBackend, DbConnection};
 use anyhow::{Context, Result};
 use chrono::{Duration, Utc};
@@ -221,7 +226,7 @@ impl Store {
                     "session_seen",
                     json!({"agent":agent_name,"worktree":worktree_path,"config_hash":resolved_config_hash}),
                 )?;
-                Ok(())
+                super::hooks::publish(connection, project_key, DomainFact::new(DomainEvent::SessionSeen, session_key))
             })
     }
 
@@ -277,7 +282,11 @@ impl Store {
                 "user_prompt",
                 json!({"synopsis":synopsis_value,"prompt_hash":hash,"full_prompt":full_prompt}),
             )?;
-            Ok(())
+            super::hooks::publish(
+                connection,
+                project_key,
+                DomainFact::new(DomainEvent::PromptReceived, session_key),
+            )
         })
     }
 
@@ -328,13 +337,20 @@ impl Store {
         tool_name: &str,
         intents: &[PathIntent],
     ) -> Result<()> {
-        append_event(
-            &mut self.connection,
-            project_key,
-            Some(session_key),
-            "tool_inspected",
-            json!({"tool_use_id":tool_key,"tool_name":tool_name,"intents":intents}),
-        )
+        self.transaction(|connection| {
+            append_event(
+                connection,
+                project_key,
+                Some(session_key),
+                "tool_inspected",
+                json!({"tool_use_id":tool_key,"tool_name":tool_name,"intents":intents}),
+            )?;
+            super::hooks::publish(
+                connection,
+                project_key,
+                tool_fact(DomainEvent::ToolInspected, session_key, tool_key),
+            )
+        })
     }
 
     pub(crate) fn record_hook_result(
@@ -358,6 +374,11 @@ impl Store {
                 event_kind,
                 payload,
             )?;
+            super::hooks::publish(
+                connection,
+                project_key,
+                tool_fact(DomainEvent::ToolCompleted, session_key, tool_key).state(event_kind),
+            )?;
             if completion == ToolCompletion::Succeeded {
                 diesel::update(
                     claims::table
@@ -370,20 +391,8 @@ impl Store {
                     claims::updated_at.eq(Utc::now().to_rfc3339()),
                 ))
                 .execute(connection)?;
-                let advisory_count = advisories::table
-                    .filter(advisories::project_id.eq(project_key))
-                    .filter(advisories::session_id.eq(session_key))
-                    .filter(advisories::tool_use_id.eq(tool_key))
-                    .select(count_star())
-                    .first::<i64>(connection)?;
-                if ignored_advisory_policy == IgnoredAdvisoryPolicy::Record && advisory_count > 0 {
-                    append_event(
-                        connection,
-                        project_key,
-                        Some(session_key),
-                        "advisory_ignored",
-                        json!({"tool_use_id":tool_key,"advisory_count":advisory_count}),
-                    )?;
+                if ignored_advisory_policy == IgnoredAdvisoryPolicy::Record {
+                    record_advisory_ignored(connection, project_key, session_key, tool_key)?;
                 }
             }
             Ok(())
@@ -418,7 +427,11 @@ impl Store {
                 "session_stopped",
                 json!({}),
             )?;
-            Ok(())
+            super::hooks::publish(
+                connection,
+                project_key,
+                DomainFact::new(DomainEvent::SessionStopped, session_key),
+            )
         })
     }
 }
@@ -567,6 +580,39 @@ impl Store {
             maximum: limit.min(crate::coordination::api::MAX_CLAIM_RESULTS),
         }
     }
+}
+
+fn record_advisory_ignored(
+    connection: &mut DbConnection,
+    project: &str,
+    session: &str,
+    tool: &str,
+) -> Result<()> {
+    let count = advisories::table
+        .filter(advisories::project_id.eq(project))
+        .filter(advisories::session_id.eq(session))
+        .filter(advisories::tool_use_id.eq(tool))
+        .select(count_star())
+        .first::<i64>(connection)?;
+    if count > 0 {
+        append_event(
+            connection,
+            project,
+            Some(session),
+            "advisory_ignored",
+            json!({"tool_use_id":tool,"advisory_count":count}),
+        )?;
+        super::hooks::publish(
+            connection,
+            project,
+            tool_fact(DomainEvent::AdvisoryIgnored, session, tool),
+        )?;
+    }
+    Ok(())
+}
+
+fn tool_fact(event: DomainEvent, session: &str, tool: &str) -> DomainFact {
+    DomainFact::new(event, session).record(&crate::identity::stable_id(&[session, tool]))
 }
 
 fn active_session_exists(

@@ -11,7 +11,7 @@ use anyhow::Result;
 use chrono::{TimeDelta, Utc};
 use clap::{Args, Subcommand};
 use nexus::{
-    hooks::{apply_papercut_hook, compile_papercut_hook, replay_external_hook, HookReplayTarget},
+    hooks::{apply_internal_hook, compile_internal_hook, replay_external_hook, HookReplayTarget},
     persistence::Store,
     runner_identity::{write_runner_invitation, ControllerOrigins, RunnerScope},
 };
@@ -62,17 +62,20 @@ pub(super) enum RunnerAdmin {
     },
     /// Replay an accepted webhook using the current private source configuration.
     ExecutionReplay(Replay),
-    /// Read installed papercut subscriptions for a project.
-    PapercutHookList {
+    /// Read installed internal subscriptions for a project.
+    #[command(alias = "papercut-hook-list")]
+    HookList {
         #[arg(long)]
         project_id: String,
         #[arg(long)]
         after: Option<String>,
     },
-    /// Install or pause a prospective internal papercut hook.
-    PapercutHookApply(PapercutPolicy),
-    /// Replay a committed papercut firing against the active hook and policy.
-    PapercutHookReplay(PapercutReplay),
+    /// Install or pause a prospective internal hook.
+    #[command(alias = "papercut-hook-apply")]
+    HookApply(HookPolicy),
+    /// Replay a committed internal firing against the active hook and policy.
+    #[command(alias = "papercut-hook-replay")]
+    HookReplay(HookReplay),
 }
 
 #[derive(Debug, Args)]
@@ -87,7 +90,7 @@ pub(super) struct DeliveryLink {
 }
 
 #[derive(Debug, Args)]
-pub(super) struct PapercutPolicy {
+pub(super) struct HookPolicy {
     #[arg(long)]
     manifest: PathBuf,
     #[arg(long)]
@@ -95,14 +98,14 @@ pub(super) struct PapercutPolicy {
 }
 
 #[derive(Debug, Args)]
-pub(super) struct PapercutReplay {
+pub(super) struct HookReplay {
     run: Uuid,
     #[arg(long)]
     operation_id: Uuid,
     #[arg(long)]
     project_id: String,
     #[command(flatten)]
-    policy: PapercutPolicy,
+    policy: HookPolicy,
 }
 
 #[derive(Debug, Args)]
@@ -172,11 +175,11 @@ impl RunnerAdmin {
             }
             Self::ExecutionLinkDelivery(link) => link.record(store),
             Self::ExecutionReplay(replay) => replay.submit(store),
-            Self::PapercutHookList { project_id, after } => store
-                .list_papercut_hook_subscriptions(&project_id, after.as_deref())
+            Self::HookList { project_id, after } => store
+                .list_internal_hook_subscriptions(&project_id, after.as_deref())
                 .and_then(print_execution),
-            Self::PapercutHookApply(policy) => policy.apply(store),
-            Self::PapercutHookReplay(replay) => replay.submit(store),
+            Self::HookApply(policy) => policy.apply(store),
+            Self::HookReplay(replay) => replay.submit(store),
         }
     }
 }
@@ -193,21 +196,21 @@ impl DeliveryLink {
     }
 }
 
-impl PapercutPolicy {
+impl HookPolicy {
     fn apply(self, store: &mut Store) -> Result<()> {
-        print_execution(apply_papercut_hook(store, &self.manifest, &self.state_dir)?)
+        print_execution(apply_internal_hook(store, &self.manifest, &self.state_dir)?)
     }
 }
 
-impl PapercutReplay {
+impl HookReplay {
     fn submit(self, store: &mut Store) -> Result<()> {
         let target = HookReplayTarget {
             original_run: self.run,
             operation_id: self.operation_id,
             project_id: self.project_id,
         };
-        let hook = compile_papercut_hook(&self.policy.manifest, &self.policy.state_dir)?;
-        print_execution(store.replay_papercut_firing(&target, &hook, Utc::now())?)
+        let hook = compile_internal_hook(&self.policy.manifest, &self.policy.state_dir)?;
+        print_execution(store.replay_internal_firing(&target, &hook, Utc::now())?)
     }
 }
 

@@ -1,3 +1,5 @@
+// @feature hooks
+// @spec docs/features/hooks.md
 // @feature tickets
 // @feature persistence
 // @spec docs/features/tickets.md
@@ -22,8 +24,26 @@ use super::{
 use crate::{tickets::*, work_history::WorkActor};
 use anyhow::Result;
 use chrono::{DateTime, SecondsFormat, Utc};
+use diesel::{dsl::exists, prelude::*};
 
 pub(super) use rows::{EntryRow, FeatureRow, LinkRow, TicketRow};
+
+/// Ticket history stays appendable after a resolution. For an overdue check
+/// the first resolution is sufficient, even if later notes were added.
+pub(super) fn ticket_still_open(
+    connection: &mut DbConnection,
+    project: &str,
+    subject: &str,
+) -> Result<bool> {
+    let resolution = entries::table
+        .filter(entries::project_id.eq(project))
+        .filter(entries::ticket_id.eq(subject))
+        .filter(entries::kind.eq(TicketEntryKind::Resolution.as_str()));
+    let ticket = records::table
+        .find((project, subject))
+        .filter(diesel::dsl::not(exists(resolution)));
+    Ok(diesel::select(exists(ticket)).get_result(connection)?)
+}
 
 impl Store {
     pub fn ticket_command(

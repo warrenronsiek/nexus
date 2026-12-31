@@ -1,5 +1,7 @@
 // @feature persistence
 // @feature usage-analytics
+// @feature hooks
+// @spec docs/features/hooks.md
 // @spec docs/features/persistence.md
 // @spec docs/features/usage-analytics.md
 // @entrypoint Store::skill_detail
@@ -18,40 +20,49 @@ impl Store {
         let resource_key = resource_key(ResourceKind::Skill, name, "");
         let id = identity(&[project, &resource_key]);
         let content_hash = document.content_hash();
-        let current = analytics_skill_documents::table
-            .find(&id)
-            .select(analytics_skill_documents::content_hash)
-            .first::<String>(&mut self.connection)
-            .optional()?;
-        // Agents reread the same manifest constantly; only a changed version is written.
-        if current.as_deref() == Some(content_hash.as_str()) {
-            return Ok(());
-        }
-        let row = AnalyticsSkillDocumentsRow {
-            id,
-            project_id: project.into(),
-            resource_key,
-            name: name.into(),
-            description: document.description(),
-            content: document.content.clone(),
-            content_hash,
-            source_path: document.source_path.clone(),
-            observed_at: Utc::now().to_rfc3339(),
-        };
-        diesel::insert_into(analytics_skill_documents::table)
-            .values(&row)
-            .on_conflict(analytics_skill_documents::id)
-            .do_update()
-            .set((
-                analytics_skill_documents::name.eq(&row.name),
-                analytics_skill_documents::description.eq(&row.description),
-                analytics_skill_documents::content.eq(&row.content),
-                analytics_skill_documents::content_hash.eq(&row.content_hash),
-                analytics_skill_documents::source_path.eq(&row.source_path),
-                analytics_skill_documents::observed_at.eq(&row.observed_at),
-            ))
-            .execute(&mut self.connection)?;
-        Ok(())
+        self.transaction(|connection| {
+            let current = analytics_skill_documents::table
+                .find(&id)
+                .select(analytics_skill_documents::content_hash)
+                .first::<String>(connection)
+                .optional()?;
+            // Agents reread the same manifest constantly; only a changed version is written.
+            if current.as_deref() == Some(content_hash.as_str()) {
+                return Ok(());
+            }
+            let row = AnalyticsSkillDocumentsRow {
+                id,
+                project_id: project.into(),
+                resource_key,
+                name: name.into(),
+                description: document.description(),
+                content: document.content.clone(),
+                content_hash,
+                source_path: document.source_path.clone(),
+                observed_at: Utc::now().to_rfc3339(),
+            };
+            diesel::insert_into(analytics_skill_documents::table)
+                .values(&row)
+                .on_conflict(analytics_skill_documents::id)
+                .do_update()
+                .set((
+                    analytics_skill_documents::name.eq(&row.name),
+                    analytics_skill_documents::description.eq(&row.description),
+                    analytics_skill_documents::content.eq(&row.content),
+                    analytics_skill_documents::content_hash.eq(&row.content_hash),
+                    analytics_skill_documents::source_path.eq(&row.source_path),
+                    analytics_skill_documents::observed_at.eq(&row.observed_at),
+                ))
+                .execute(connection)?;
+            hooks::publish(
+                connection,
+                project,
+                DomainFact::new(DomainEvent::AnalyticsSkill, &row.id)
+                    .record(&row.content_hash)
+                    .state("changed")
+                    .at(row.observed_at.parse()?),
+            )
+        })
     }
 
     /// The newest captured text for a skill; a global read selects across projects.

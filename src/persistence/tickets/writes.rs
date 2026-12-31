@@ -1,3 +1,5 @@
+// @feature hooks
+// @spec docs/features/hooks.md
 // @feature tickets
 // @feature persistence
 // @spec docs/features/tickets.md
@@ -8,7 +10,11 @@ use super::{
     FeatureRow, LinkRow, TicketRow,
 };
 use crate::{
-    identity::stable_id, persistence::backend::DbConnection, tickets::*, work_history::WorkActor,
+    hooks::{DomainEvent, DomainFact},
+    identity::stable_id,
+    persistence::{backend::DbConnection, hooks::publish},
+    tickets::*,
+    work_history::WorkActor,
 };
 use anyhow::{ensure, Context, Result};
 use chrono::{DateTime, Utc};
@@ -175,11 +181,11 @@ impl<'a> Writer<'a> {
         diesel::insert_into(records::table)
             .values(&row)
             .execute(self.connection)?;
+        self.register_record(DomainFact::new(DomainEvent::TicketOpened, &row.id).state("open"))?;
         for feature in draft.features {
             self.tag(&row.id, feature)?;
         }
         self.attach_links(&row.id, None, draft.links)?;
-        self.touch_project()?;
         row.decode()
     }
 
@@ -205,8 +211,12 @@ impl<'a> Writer<'a> {
         diesel::insert_into(entries::table)
             .values(&row)
             .execute(self.connection)?;
+        self.register_record(
+            DomainFact::new(DomainEvent::TicketEntry, &row.ticket_id)
+                .record(&row.id)
+                .state(&row.kind),
+        )?;
         self.attach_links(draft.ticket_id, Some(&row.id), draft.links)?;
-        self.touch_project()?;
         Ok(row)
     }
 
@@ -283,7 +293,20 @@ impl<'a> Writer<'a> {
         diesel::insert_into(features::table)
             .values(row)
             .execute(self.connection)?;
-        Ok(())
+        let tag = stable_id(&[
+            "ticket-feature",
+            self.project,
+            ticket_id,
+            &feature.repository,
+            &feature.key,
+        ]);
+        publish(
+            self.connection,
+            self.project,
+            DomainFact::new(DomainEvent::TicketTagged, ticket_id)
+                .record(&tag)
+                .at(self.time),
+        )
     }
 
     pub(super) fn link(
@@ -343,7 +366,9 @@ impl<'a> Writer<'a> {
         diesel::insert_into(links::table)
             .values(&row)
             .execute(self.connection)?;
-        self.touch_project()?;
+        self.register_record(
+            DomainFact::new(DomainEvent::TicketLinked, &row.ticket_id).record(&row.id),
+        )?;
         row.decode()
     }
 
@@ -367,7 +392,8 @@ impl<'a> Writer<'a> {
         Ok(())
     }
 
-    fn touch_project(&mut self) -> Result<()> {
+    fn register_record(&mut self, fact: DomainFact) -> Result<()> {
+        publish(self.connection, self.project, fact.at(self.time))?;
         super::super::dashboard::touch_project(self.connection, self.project, None, self.time)
     }
 

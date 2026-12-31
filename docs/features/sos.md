@@ -35,6 +35,16 @@ context. Reference lookups use the report's project, and the triage input
 contains no uploaded transcript payload. The original `trace` text field remains
 the small report diagnostic. See [application agent traces](agent-traces.md).
 
+An [internal hook](hooks.md) can react to `sos.reported` at intake or
+`sos.triage_failed` on a recorded failed attempt. To respond to repeated
+reports of the same issue, subscribe to `sos.issue_report_count_changed`.
+The transaction that links the report supplies the issue ID, source report
+ID and count before and after the link. The first report changes zero to one.
+An unassigned report or a retry of an existing link contributes nothing.
+Reopening preserves the lifetime count. The `sos.issue_changed` event carries
+the state `created`, `reopened`, `resolved` or `deprecated`. These events
+exclude diagnostic text, metadata and generated summaries.
+
 ## Why it exists
 
 Individual agents often see only one symptom of a broader problem. Raw SOS reports preserve the exact evidence, while generated aggregate issues make repeated symptoms visible without asking every agent to search and manually upvote. Keeping those layers separate makes triage auditable: Nexus can always show which reports support an issue, which model decision linked them, and when the problem most recently recurred.

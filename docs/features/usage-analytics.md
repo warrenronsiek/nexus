@@ -117,3 +117,14 @@ The work outbox independently retains up to three deterministic operation/catego
 pairs from this same resolver, so optional analytics enrichment failure does not
 remove the safe operation label from new work captures. Persisted Tools labels
 and inference provenance take precedence when present.
+
+## Internal hooks
+
+The [internal hooks](hooks.md) source `usage.observed` groups new invocations
+and changes from pending to completed by capability kind and name.
+`analytics.call` captures host tool state changes and `analytics.action` tracks
+newly recorded operations. `analytics.inventory` reports the first exposure
+snapshot and changed membership, `analytics.skill_document_changed` reports a
+new document version and `analytics.taxonomy_changed` reports project-scoped
+classification results. The payloads use opaque IDs for tools, actions,
+invocations and resources. They exclude arguments, output and skill contents.

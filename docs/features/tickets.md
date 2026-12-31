@@ -48,6 +48,12 @@ The ticket can accept later work and evidence after a resolution. An opened PR,
 a merge, and a verified deployment can each have their own entry. Tickets have
 no transition rules, completion timestamp, or mandatory resolution.
 
+An [internal hook](hooks.md) can watch `ticket.opened` from creation or
+`ticket.entry_added` with the entry kind as its state. For an elapsed-time
+check on `ticket.opened`, the service checks again for a resolution entry
+before queueing an investigation. Any resolution satisfies this check.
+Later notes and links remain available without restarting the clock.
+
 ## Relationships and discovery
 
 Feature tags pair a repository identity with its feature key so tickets use the
@@ -88,6 +94,11 @@ record and its initial links atomically. They use the existing serialized write
 contract to assign entry order and make retries safe across concurrent calls.
 Audit-generated backlinks share that transaction and can accumulate beyond the
 manual link limit.
+
+New tags and links emit `ticket.tagged` and `ticket.linked` in the same
+transaction, including associations created with the ticket or an entry.
+Hook events identify the ticket and the new record. They omit title, summary,
+entry text, and linked content. Exact retries create no additional events.
 
 ## Interfaces
 

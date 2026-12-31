@@ -13,6 +13,31 @@ interface HookFixture {
   requests: ReadonlyArray<{ body: { query?: { kind: string; filter?: unknown } } }>;
 }
 
+const ticketRun = "2352790f-944d-4700-9333-d18c726641e8";
+
+export function hookReaders(fixture: (name: string) => string) {
+  return {
+    execution_run: (query: { run_id?: string }) =>
+      fixture(query.run_id === ticketRun ? "execution_run_ticket" : "execution_run"),
+  };
+}
+
+export async function checkTicketFiring({ loginProgram, content, assertReadOnly, signOutOfFixture }: HookFixture): Promise<void> {
+  window.history.replaceState(null, "", `/ui/hooks?project=fixture-project&run=${ticketRun}`);
+  await loginProgram();
+  await content("Original internal firing");
+  const receipt = document.querySelector(".hook-run-body section")!;
+  expect(receipt.textContent).toContain("After 7 days");
+  expect(receipt.textContent).toContain("Elapsed7 days");
+  expect(receipt.textContent).toContain("original-ticket-revision");
+  expect(receipt.textContent).toContain("trigger-ticket-opened");
+  expect(receipt.textContent).not.toContain("Papercut");
+  const ticket = receipt.querySelector<HTMLAnchorElement>("a")!;
+  expect(ticket.getAttribute("href")).toBe("/ui/tickets?project=fixture-project&ticket=ticket-overdue");
+  assertReadOnly();
+  await signOutOfFixture();
+}
+
 export async function checkHookNavigation({ loginProgram, input, content, assertReadOnly, signOutOfFixture, requests }: HookFixture): Promise<void> {
   await loginProgram();
   await content("papercut.upvote_count_changed");
@@ -43,9 +68,16 @@ export async function checkHookNavigation({ loginProgram, input, content, assert
 
 async function checkDefinitions(content: HookFixture["content"], requests: HookFixture["requests"]): Promise<void> {
   document.querySelector<HTMLAnchorElement>(".hook-navigation a[href*='view=definitions']")!.click();
-  await content("Papercut subscriptions");
+  await content("Internal subscriptions");
   await content("HTTP Message Signatures Ed25519");
-  expect(document.querySelector(".hook-definition-list")?.textContent).toContain("Disabled");
+  const definitions = document.querySelector(".hook-definition-list")!;
+  expect(definitions.textContent).toContain("Disabled");
+  expect(definitions.textContent).toContain("Papercut upvote crossing");
+  expect(definitions.textContent).toContain("After 7 days");
+  expect(definitions.textContent).toContain("Report count exceeds 10");
+  expect(definitions.textContent).toContain("Once per subject");
+  expect(definitions.textContent).toContain("Per event");
+  expect(definitions.textContent).toContain("resolution");
   expect(requests.findLast(request => request.body.query?.kind === "hook_subscriptions")?.body).toMatchObject({ project_id: "fixture-project" });
   document.querySelector<HTMLAnchorElement>(".hook-definition-list a")!.click();
   await content("papercut.upvote_count_changed");

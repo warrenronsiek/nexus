@@ -1,3 +1,5 @@
+// @feature hooks
+// @spec docs/features/hooks.md
 // @feature execution
 // @spec docs/features/execution.md
 // @feature delivery-coordination
@@ -19,6 +21,8 @@ pub struct ExecutionRunReport {
     pub event: Option<ExecutionEventReport>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub papercut_firing: Option<crate::hooks::PapercutFiringReport>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub domain_firing: Option<crate::hooks::DomainFiringReport>,
     pub created_at: DateTime<Utc>,
     pub deadline: DateTime<Utc>,
     #[serde(skip_serializing_if = "Option::is_none")]

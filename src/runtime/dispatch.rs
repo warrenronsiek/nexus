@@ -73,15 +73,13 @@ impl PeriodicMaintenance {
         )
     }
 
-    pub(super) fn papercut_hook_consumer(service: Arc<NexusService>) -> Self {
+    pub(super) fn internal_hook_consumer(service: Arc<NexusService>) -> Self {
         Self::start(
             service,
             Duration::from_secs(1),
             FirstRun::Immediately,
             Schedule::Serial,
-            |service| {
-                let _ = service.consume_papercut_hooks();
-            },
+            NexusService::consume_internal_hooks,
         )
     }
 

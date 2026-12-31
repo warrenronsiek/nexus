@@ -1548,7 +1548,7 @@ hookRunsView model doc =
             { run = Just >> byFocus
             , runs = byFocus Nothing
             , hook = runFor
-            , papercut = Just >> location Papercuts model.project
+            , subject = hookSubjectLocation model.project
             , work = workSubjectLocation model.project
             , delivery = deliveryRecordLocation model.project
             , logs =
@@ -1560,6 +1560,20 @@ hookRunsView model doc =
             model.query.kind
             doc
         ]
+
+
+hookSubjectLocation : Maybe String -> String -> String -> Maybe String
+hookSubjectLocation project source identity =
+    let
+        record screen = Just (location screen project (Just identity))
+    in
+    case String.split "." source of
+        [ "ticket", _ ] -> record Tickets
+        [ "papercut", _ ] -> record Papercuts
+        [ "sos", "issue_report_count_changed" ] -> record Sos
+        [ "sos", "issue_changed" ] -> record Sos
+        [ "work", "activity_started" ] -> Just (screenLocation Work project Nothing [ ( "activity", identity ) ])
+        _ -> Nothing
 
 
 ticketsView : Model -> Document -> Html Msg

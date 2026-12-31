@@ -53,3 +53,10 @@ The authenticated read-only web Memory view shows raw and summary nodes, pending
 Nexus agent memory is inspired by Victor Taelin’s [OptMem](https://github.com/VictorTaelin/OptMem). Nexus uses an independent Rust/Diesel implementation with SQLite and PostgreSQL backends and includes no OptMem source.
 
 The design review used OptMem commit [`1fb164c`](https://github.com/VictorTaelin/OptMem/tree/1fb164cf39028047781f72ac3bb1e5a691c1dcb0). That revision has no declared license and the upstream [license question remains open](https://github.com/VictorTaelin/OptMem/issues/8), so Nexus does not vendor, translate, or preserve its code or file format.
+
+## Internal hooks
+
+The `memory.added` [internal hook](hooks.md) observes new project notes by
+space and entry ID. The `memory.compaction` source reports `summary_created`
+and provider attempt outcomes for that space. A repeated note produces no
+event. Global memory and note text stay outside project hooks.

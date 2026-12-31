@@ -1,3 +1,5 @@
+// @feature hooks
+// @spec docs/features/hooks.md
 // @feature sos
 // @feature persistence
 // @spec docs/features/sos.md
@@ -6,7 +8,9 @@ use super::lifecycle::{insert_lifecycle, LifecycleWrite};
 use super::mutations::load_report;
 use super::projections::load_issue;
 use super::records::{NewSosIssue, NewSosTriageAttempt, SosTriageApply, SosTriageFailure};
+use crate::hooks::{DomainEvent, DomainFact};
 use crate::persistence::backend::DbConnection;
+use crate::persistence::hooks::publish;
 use crate::persistence::schema::{sos_issues, sos_reports, sos_triage_attempts};
 use crate::persistence::store::append_event;
 use crate::persistence::transaction::{
@@ -137,6 +141,7 @@ impl Store {
 struct AppliedIssue {
     id: String,
     outcome: &'static str,
+    previous_count: u64,
 }
 
 fn apply_transaction(connection: &mut DbConnection, write: &PreparedTriage<'_>) -> Result<String> {
@@ -184,9 +189,18 @@ fn create_issue(
             closed_at: None,
         })
         .execute(connection)?;
+    publish(
+        connection,
+        write.input.project_id,
+        DomainFact::new(DomainEvent::SosIssueChanged, &issue_id)
+            .record(write.input.report_id)
+            .state("created")
+            .at(now.parse()?),
+    )?;
     Ok(AppliedIssue {
         id: issue_id,
         outcome: "created",
+        previous_count: 0,
     })
 }
 
@@ -229,6 +243,7 @@ fn link_issue(
     Ok(AppliedIssue {
         id: issue_id.to_owned(),
         outcome: "linked",
+        previous_count: issue.importance_count,
     })
 }
 
@@ -283,7 +298,16 @@ fn record_success(
             "outcome": issue.outcome,
         }),
     )?;
-    Ok(())
+    // A successful link changes exactly one previously unassigned report.
+    publish(
+        connection,
+        write.input.project_id,
+        DomainFact::new(DomainEvent::SosReportCount, &issue.id)
+            .record(&report.id)
+            .state(issue.outcome)
+            .count(issue.previous_count, issue.previous_count + 1)
+            .at(now.parse()?),
+    )
 }
 
 struct AttemptWrite<'a> {
@@ -298,7 +322,7 @@ struct AttemptWrite<'a> {
     created_at: &'a str,
 }
 
-fn insert_attempt(connection: &mut DbConnection, write: AttemptWrite<'_>) -> Result<()> {
+fn insert_attempt(connection: &mut DbConnection, write: AttemptWrite<'_>) -> Result<String> {
     let id = Uuid::new_v4().to_string();
     diesel::insert_into(sos_triage_attempts::table)
         .values(NewSosTriageAttempt {
@@ -317,7 +341,7 @@ fn insert_attempt(connection: &mut DbConnection, write: AttemptWrite<'_>) -> Res
         })
         .execute(connection)
         .context("record SOS triage attempt")?;
-    Ok(())
+    Ok(id)
 }
 
 fn triage_actor(write: &PreparedTriage<'_>, report_id: &str) -> SosActor {
@@ -337,7 +361,7 @@ fn record_failure_transaction(
     if report.issue_id.is_some() {
         return Ok(());
     }
-    insert_attempt(
+    let attempt_id = insert_attempt(
         connection,
         AttemptWrite {
             project_id: write.input.project_id,
@@ -358,5 +382,11 @@ fn record_failure_transaction(
         "sos_triage_failed",
         json!({"report_id": write.input.report_id}),
     )?;
-    Ok(())
+    publish(
+        connection,
+        write.input.project_id,
+        DomainFact::new(DomainEvent::SosTriageFailed, &report.id)
+            .record(&attempt_id)
+            .at(write.created_at.parse()?),
+    )
 }

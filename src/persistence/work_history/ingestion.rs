@@ -1,7 +1,9 @@
 // @feature persistence
 // @feature work-history
+// @feature hooks
 // @spec docs/features/persistence.md
 // @spec docs/features/work-history.md
+// @spec docs/features/hooks.md
 use super::rows::*;
 use crate::persistence::backend::DbConnection;
 use crate::persistence::lookup;
@@ -57,7 +59,7 @@ impl<'a> Publication<'a> {
         })
     }
     fn publish(self, connection: &mut DbConnection) -> Result<WorkResponse> {
-        let mut inserted = 0;
+        let mut inserted = Vec::new();
         let mut receipts = Vec::new();
         let mut subjects = HashSet::new();
         for (input, row) in self.inputs.iter().zip(&self.rows) {
@@ -65,15 +67,18 @@ impl<'a> Publication<'a> {
             receipts.push(receipt);
             if is_new {
                 subjects.insert(input.subject.clone());
-                inserted += 1;
+                inserted.push(input);
             }
         }
         for subject in subjects {
             refresh(connection, self.project, &subject)?;
         }
+        if !self.historical && !inserted.is_empty() {
+            super::hook_facts::publish_batch(connection, self.project, &inserted)?;
+        }
         Ok(WorkResponse::Recorded {
-            inserted,
-            replayed: self.inputs.len() - inserted,
+            inserted: inserted.len(),
+            replayed: self.inputs.len() - inserted.len(),
             receipts,
         })
     }

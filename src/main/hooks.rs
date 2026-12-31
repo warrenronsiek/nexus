@@ -69,7 +69,7 @@ pub(super) enum HookCommand {
         #[arg(long)]
         after: Option<String>,
     },
-    /// Read installed papercut subscriptions for a project.
+    /// Read installed internal subscriptions for a project.
     #[cfg(feature = "sqlite")]
     Subscriptions {
         #[arg(long)]
@@ -79,7 +79,7 @@ pub(super) enum HookCommand {
         #[arg(long)]
         after: Option<String>,
     },
-    /// Install or pause a prospective internal papercut trigger.
+    /// Install or pause a prospective internal trigger.
     #[cfg(feature = "sqlite")]
     Apply {
         manifest: PathBuf,
@@ -148,14 +148,14 @@ impl HookCommand {
                 database,
                 after,
             } => nexus::persistence::Store::open(&database.canonicalize()?)?
-                .list_papercut_hook_subscriptions(project_id, after.as_deref())
+                .list_internal_hook_subscriptions(project_id, after.as_deref())
                 .and_then(print_json),
             #[cfg(feature = "sqlite")]
             Self::Apply {
                 manifest,
                 state_dir,
                 database,
-            } => nexus::hooks::install_local_papercut_hook(manifest, state_dir, database)
+            } => nexus::hooks::install_local_internal_hook(manifest, state_dir, database)
                 .and_then(print_json),
         }
     }

@@ -110,3 +110,11 @@ and durations. Missing events stay unknown, and a model-only producer can be
 legitimate. This view remains metadata-only unless an independently authorized
 existing content read is explicitly requested; do not enable prompt/email/file
 content capture to populate the execution view.
+
+## Internal hooks
+
+Use `trace.event` with a state such as `tool_finished.failed` to react to
+accepted trace events. The hook receives the event ID and metadata without
+transcript content.
+See [nexus-hooks](../nexus-hooks/SKILL.md) for event schemas and trigger
+configuration.

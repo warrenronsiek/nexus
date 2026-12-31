@@ -3,7 +3,8 @@
 // @feature persistence
 // @spec docs/features/persistence.md
 use super::{firings, revisions, subscriptions};
-use crate::hooks::PapercutHookRegistration;
+use crate::hooks::InternalHookRegistration;
+use crate::persistence::schema::{hook_counters, hook_timers};
 use diesel::prelude::*;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -18,7 +19,7 @@ pub(in crate::persistence) struct RevisionRow {
 }
 
 impl RevisionRow {
-    pub(super) fn new(hook: &PapercutHookRegistration, definition: &str) -> Self {
+    pub(super) fn new(hook: &InternalHookRegistration, definition: &str) -> Self {
         Self {
             project_id: hook.project_id.clone(),
             hook_id: hook.hook_id.clone(),
@@ -38,6 +39,10 @@ pub(in crate::persistence) struct SubscriptionRow {
     pub(super) cursor: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     retry_after: Option<String>,
+    #[serde(default = "legacy_kind")]
+    pub(super) event_kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    served_at: Option<String>,
 }
 
 impl SubscriptionRow {
@@ -49,7 +54,7 @@ impl SubscriptionRow {
                 .is_none_or(|retry| retry <= instant)
     }
 
-    pub(super) fn new(hook: &PapercutHookRegistration, cursor: i64) -> Self {
+    pub(super) fn new(hook: &InternalHookRegistration, cursor: i64) -> Self {
         Self {
             project_id: hook.project_id.clone(),
             hook_id: hook.hook_id.clone(),
@@ -57,6 +62,8 @@ impl SubscriptionRow {
             enabled: hook.enabled,
             cursor,
             retry_after: None,
+            event_kind: hook.event.storage_kind().into(),
+            served_at: None,
         }
     }
 }
@@ -71,14 +78,17 @@ pub(in crate::persistence) struct FiringRow {
     revision: String,
     event_id: i64,
     run_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    evaluation: Option<String>,
 }
 
 impl FiringRow {
     pub(super) fn new(
-        hook: &PapercutHookRegistration,
+        hook: &InternalHookRegistration,
         subject: &str,
         event_id: i64,
         run_id: Uuid,
+        evaluation: Option<String>,
     ) -> Self {
         Self {
             project_id: hook.project_id.clone(),
@@ -88,6 +98,29 @@ impl FiringRow {
             revision: hook.revision.clone(),
             event_id,
             run_id: run_id.to_string(),
+            evaluation,
         }
     }
+}
+
+fn legacy_kind() -> String {
+    crate::hooks::PAPERCUT_TRANSITION_KIND.into()
+}
+
+#[derive(Deserialize, Insertable, Queryable, Selectable, Serialize)]
+#[diesel(table_name = hook_timers)]
+pub(in crate::persistence) struct TimerRow {
+    project_id: String,
+    hook_id: String,
+    event_id: i64,
+    due_at: String,
+}
+
+#[derive(Deserialize, Insertable, Queryable, Selectable, Serialize)]
+#[diesel(table_name = hook_counters)]
+pub(in crate::persistence) struct CounterRow {
+    project_id: String,
+    hook_id: String,
+    subject_id: String,
+    occurrences: i64,
 }

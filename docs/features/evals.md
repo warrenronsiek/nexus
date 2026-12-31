@@ -260,3 +260,13 @@ without imposing a hardware-dependent wall-clock assertion. Unused prefetched
 payloads do not consume dependency capacity. Dashboard run/result counts retain
 the captured source population for both agent and group selection; per-group
 counts remain on each configuration.
+
+## Internal hooks
+
+The `eval.recorded` [internal hook](hooks.md) receives the new record ID and
+its kind, with a state suffix where available. For example, `run.failed` groups
+by suite, `trial.completed` by case, `attempt.failed` by trial, and
+`grade.completed` by grader. Lifecycle, decision and verification records use
+the subject they describe. Other records use their own IDs. `eval.blob_changed`
+reports `started`, `verified` or `aborted` for one digest and upload ID.
+Replays and imported records do not create new events.

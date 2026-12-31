@@ -41,6 +41,17 @@ async fn mcp_and_cli_discover_the_same_versioned_hook_event_schemas() {
     assert_eq!(*entries, local["events"]);
     assert_eq!(entries[0]["event"], "papercut.upvote_count_changed");
     assert_eq!(entries[0]["version"], 1);
+    let events = entries.as_array().unwrap();
+    let source = |name: &str| events.iter().find(|event| event["event"] == name).unwrap();
+    assert_eq!(
+        source("sos.issue_report_count_changed")["count_field"],
+        "/report_count"
+    );
+    assert_eq!(source("ticket.opened")["subject_field"], "/subject_id");
+    assert_eq!(
+        source("work.activity_started")["condition_types"],
+        json!(["event", "threshold_crossing", "elapsed"])
+    );
     assert!(entries[0]["payload_schema"]["properties"]["previous_upvote_count"].is_object());
 }
 

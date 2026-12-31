@@ -2,16 +2,16 @@
 // @spec docs/features/hooks.md
 // @feature persistence
 // @spec docs/features/persistence.md
-// @entrypoint Store::replay_papercut_firing
-// @boundary committed-papercut-firing: decode a retained, project-bound domain transition.
+// @entrypoint Store::replay_internal_firing
+// @boundary committed-hook-firing: decode a retained, project-bound domain transition.
 use super::{
     canonical_subject, events, execution, firings, subscriptions, transaction, DbConnection, Store,
     SubscriptionRow, TransactionMode,
 };
 use crate::execution::ExecutionReplay;
 use crate::hooks::{
-    HookReplayTarget, PapercutFiringReport, PapercutHookRegistration, PapercutTransition,
-    PAPERCUT_TRANSITION_KIND,
+    DomainFiringReport, DomainTransition, HookReplayTarget, InternalHookRegistration,
+    PapercutFiringReport, PapercutTransition, PAPERCUT_TRANSITION_KIND,
 };
 use anyhow::{ensure, Context, Result};
 use chrono::{DateTime, Utc};
@@ -22,7 +22,16 @@ impl Store {
     pub fn replay_papercut_firing(
         &mut self,
         target: &HookReplayTarget,
-        hook: &PapercutHookRegistration,
+        hook: &InternalHookRegistration,
+        now: DateTime<Utc>,
+    ) -> Result<ExecutionReplay> {
+        self.replay_internal_firing(target, hook, now)
+    }
+
+    pub fn replay_internal_firing(
+        &mut self,
+        target: &HookReplayTarget,
+        hook: &InternalHookRegistration,
         now: DateTime<Utc>,
     ) -> Result<ExecutionReplay> {
         ensure!(
@@ -36,29 +45,57 @@ impl Store {
         )
     }
 
-    pub(in crate::persistence) fn papercut_firing_report(
+    pub(in crate::persistence) fn attach_firing(
         &mut self,
         project: &str,
         run: Uuid,
-    ) -> Result<Option<PapercutFiringReport>> {
-        find_firing(&mut self.connection, project, run)?
-            .map(|firing| firing.report(&mut self.connection, project))
-            .transpose()
+        report: &mut crate::execution::ExecutionRunReport,
+    ) -> Result<()> {
+        if let Some(firing) = find_firing(&mut self.connection, project, run)? {
+            if firing.evaluation.is_some() {
+                report.domain_firing = Some(firing.domain_report(&mut self.connection, project)?);
+            } else {
+                report.papercut_firing = Some(firing.report(&mut self.connection, project)?);
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Firing {
+    fn domain_report(
+        self,
+        connection: &mut DbConnection,
+        project: &str,
+    ) -> Result<DomainFiringReport> {
+        let evaluation = self
+            .evaluation
+            .context("missing internal firing evidence")?;
+        let definition: String = super::revisions::table
+            .find((project, &self.hook_id, &self.revision))
+            .select(super::revisions::definition)
+            .first(connection)?;
+        let hook: InternalHookRegistration = serde_json::from_str(&definition)?;
+        Ok(DomainFiringReport {
+            condition: hook.condition(),
+            revision: self.revision,
+            transition: serde_json::from_str(&evaluation)?,
+        })
     }
 }
 
 fn replay(
     connection: &mut DbConnection,
     target: &HookReplayTarget,
-    hook: &PapercutHookRegistration,
+    hook: &InternalHookRegistration,
     now: DateTime<Utc>,
 ) -> Result<ExecutionReplay> {
     require_active_revision(connection, hook)?;
     let firing = find_firing(connection, &target.project_id, target.original_run)?
-        .context("the selected run has no original papercut firing in this project")?;
+        .context("the selected run has no original internal firing in this project")?;
     ensure!(
         firing.hook_id == hook.hook_id,
-        "replay requires the original papercut hook"
+        "replay requires the original internal hook"
     );
     let submission = firing.replay_submission(connection, hook)?;
     execution::replay_execution_in(
@@ -72,7 +109,7 @@ fn replay(
 
 fn require_active_revision(
     connection: &mut DbConnection,
-    hook: &PapercutHookRegistration,
+    hook: &InternalHookRegistration,
 ) -> Result<()> {
     let active = subscriptions::table
         .find((&hook.project_id, &hook.hook_id))
@@ -81,7 +118,7 @@ fn require_active_revision(
         .optional()?;
     ensure!(
         hook.enabled && active.is_some_and(|row| row.enabled && row.revision == hook.revision),
-        "apply the currently enabled papercut hook revision before replaying"
+        "apply the currently enabled internal hook revision before replaying"
     );
     Ok(())
 }
@@ -94,6 +131,7 @@ struct Firing {
     revision: String,
     threshold: i64,
     event_id: i64,
+    evaluation: Option<String>,
 }
 
 fn find_firing(
@@ -109,24 +147,45 @@ fn find_firing(
         .optional()
 }
 
+fn replay_domain(
+    evaluation: &str,
+    hook: &InternalHookRegistration,
+    fingerprint: String,
+) -> Result<crate::execution::QueueSubmission> {
+    let event: DomainTransition = serde_json::from_str(evaluation)?;
+    event.validate(hook.event)?;
+    ensure!(
+        event.project_id == hook.project_id && hook.condition().matches(&event)?,
+        "the committed transition does not match the current condition"
+    );
+    hook.submission(&event, &event.transition_id, fingerprint)
+}
+
 impl Firing {
     fn replay_submission(
         &self,
         connection: &mut DbConnection,
-        hook: &PapercutHookRegistration,
+        hook: &InternalHookRegistration,
     ) -> Result<crate::execution::QueueSubmission> {
-        let payload = self.payload(connection, &hook.project_id)?;
+        let payload = self.payload(connection, &hook.project_id, hook.event.storage_kind())?;
+        if let Some(evaluation) = &self.evaluation {
+            return replay_domain(evaluation, hook, payload.fingerprint());
+        }
         let mut transition = payload.transition(&hook.project_id)?;
         ensure!(
-            hook.matches_transition(&transition)?,
+            transition.crosses(hook.threshold as u64),
             "the committed transition does not match the current condition"
         );
         transition.papercut_id = canonical_subject(connection, &transition)?;
-        hook.submission(&transition, payload.fingerprint())
+        hook.submission(
+            &transition,
+            &transition.transition_id,
+            payload.fingerprint(),
+        )
     }
 
     fn report(self, connection: &mut DbConnection, project: &str) -> Result<PapercutFiringReport> {
-        let event = self.payload(connection, project)?;
+        let event = self.payload(connection, project, PAPERCUT_TRANSITION_KIND)?;
         let transition = event.transition(project)?;
         Ok(PapercutFiringReport {
             subject_id: self.subject_id,
@@ -139,15 +198,20 @@ impl Firing {
         })
     }
 
-    fn payload(&self, connection: &mut DbConnection, project: &str) -> Result<CommittedEvent> {
+    fn payload(
+        &self,
+        connection: &mut DbConnection,
+        project: &str,
+        kind: &str,
+    ) -> Result<CommittedEvent> {
         events::table
             .find(self.event_id)
             .filter(events::project_id.eq(project))
-            .filter(events::kind.eq(PAPERCUT_TRANSITION_KIND))
+            .filter(events::kind.eq(kind))
             .select(CommittedEvent::as_select())
             .first(connection)
             .optional()?
-            .context("the committed papercut transition is unavailable")
+            .context("the committed domain transition is unavailable")
     }
 }
 

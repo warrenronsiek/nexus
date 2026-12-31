@@ -287,3 +287,10 @@ when comparing the Problem areas and All concerns views. Maps count the selected
 measure; unique concerns, raw encounters, and known source occurrences have
 different units. Unattributed groups indicate missing recorded dimensions; do
 not fill them with guessed feature or subsystem ownership.
+
+## Internal hooks
+
+Use `code_concern.observed` for changes such as `encountered` and `resolved`,
+or `code_map.published` for new producer snapshots.
+See [nexus-hooks](../nexus-hooks/SKILL.md) for event schemas and trigger
+configuration.

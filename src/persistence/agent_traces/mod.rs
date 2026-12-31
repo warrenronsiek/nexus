@@ -1,4 +1,6 @@
 // @feature agent-traces
+// @feature hooks
+// @spec docs/features/hooks.md
 // @feature persistence
 // @spec docs/features/agent-traces.md
 // @spec docs/features/persistence.md
@@ -16,13 +18,15 @@ use super::backend::DbConnection;
 use super::schema::{trace_batches, trace_events};
 use super::Store;
 use crate::agent_traces::{
-    canonical_time, TraceBatch, TraceConflict, TraceQuery, TraceReadResponse, TraceReceipt,
+    canonical_time, TraceBatch, TraceConflict, TraceEvent, TraceQuery, TraceReadResponse,
+    TraceReceipt,
 };
+use crate::hooks::{DomainEvent, DomainFact};
 use anyhow::{ensure, Result};
 use diesel::dsl::{exists, not};
 use diesel::prelude::*;
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 impl Store {
     pub fn trace_append(&mut self, project: &str, batch: TraceBatch) -> Result<TraceReceipt> {
@@ -84,7 +88,7 @@ fn append(
     if new_batch == 0 {
         return replay_batch(connection, &receipt);
     }
-    let accepted = insert_events(connection, events)?;
+    let accepted = insert_events(connection, &receipt.project_id, events)?;
     save_receipt(connection, receipt, accepted, events.len() - accepted)
 }
 
@@ -96,7 +100,11 @@ fn replay_batch(connection: &mut DbConnection, receipt: &BatchRow) -> Result<Tra
     existing.receipt()
 }
 
-fn insert_events(connection: &mut DbConnection, events: &[EventRow]) -> Result<usize> {
+fn insert_events(
+    connection: &mut DbConnection,
+    project: &str,
+    events: &[EventRow],
+) -> Result<usize> {
     let inserted = diesel::insert_into(trace_events::table)
         .values(events)
         .on_conflict(trace_events::id)
@@ -106,7 +114,67 @@ fn insert_events(connection: &mut DbConnection, events: &[EventRow]) -> Result<u
     if events.len() != inserted.len() {
         check_replayed_events(connection, events)?;
     }
+    if !inserted.is_empty()
+        && super::hooks::listening(connection, project, DomainEvent::TraceEvent)?
+    {
+        publish_events(connection, project, events, &inserted)?;
+    }
     Ok(inserted.len())
+}
+
+fn publish_events(
+    connection: &mut DbConnection,
+    project: &str,
+    events: &[EventRow],
+    inserted: &[String],
+) -> Result<()> {
+    // Keep the hot path independent. Only subscribed batches need the shared writer
+    // ordering that prevents a cursor passing an uncommitted PostgreSQL event.
+    #[cfg(feature = "postgres")]
+    {
+        super::transaction::transaction(
+            connection,
+            super::transaction::TransactionMode::Deferred,
+            |connection| {
+                if super::hooks::listening(connection, project, DomainEvent::TraceEvent)? {
+                    publish_inserted(connection, project, events, inserted)?;
+                }
+                Ok(())
+            },
+        )
+    }
+    #[cfg(feature = "sqlite")]
+    {
+        publish_inserted(connection, project, events, inserted)
+    }
+}
+
+fn publish_inserted(
+    connection: &mut DbConnection,
+    project: &str,
+    events: &[EventRow],
+    inserted: &[String],
+) -> Result<()> {
+    let inserted: HashSet<_> = inserted.iter().collect();
+    for row in events.iter().filter(|row| inserted.contains(&row.id)) {
+        let event: TraceEvent = serde_json::from_str(&row.event_json)?;
+        let kind = event.kind.as_str();
+        let state = event.outcome.map_or_else(
+            || kind.to_owned(),
+            |outcome| format!("{kind}.{}", outcome.as_str()),
+        );
+        let trace =
+            crate::identity::stable_id(&[&row.application_id, &row.environment, &row.trace_id]);
+        super::hooks::publish_subscribed(
+            connection,
+            project,
+            DomainFact::new(DomainEvent::TraceEvent, &trace)
+                .record(&row.event_id)
+                .state(&state)
+                .at(row.occurred_at.parse()?),
+        )?;
+    }
+    Ok(())
 }
 
 fn save_receipt(

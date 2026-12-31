@@ -129,3 +129,10 @@ published measure with no
 snapshot in the requested window returns an empty map; an unknown measure or
 explicit missing snapshot remains an error. Unattributed groups represent
 missing producer evidence, never inferred ownership.
+
+## Internal hooks
+
+An [internal hook](hooks.md) on `code_map.published` receives the snapshot ID
+when a new numeric snapshot commits. The subject identifies the producer and
+measure together. The state is `published`. Replaying the same snapshot creates
+no new event.

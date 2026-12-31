@@ -220,6 +220,30 @@ It does not poll providers or control CI. See the
 [caller integration examples](../../examples/work-history/README.md) for scripts,
 Git handoff, arbitrary environments, and later source reconciliation.
 
+## Internal hooks
+
+Enabled [internal hooks](hooks.md) receive facts from newly committed Work
+observations. Exact retries, historical imports and index rebuilds publish no
+new facts. The subject is the work ID and the record is the observation ID.
+`work.observed` exposes the subject scope and event family, such as
+`activity.queued` or `session.finished`. `work.finished` carries the observed
+outcome, including `unknown`. These facts omit names, prompts, arguments,
+output, free-form labels and assessments.
+
+`work.activity_started` requires an activity declaration and an unambiguous
+`started` observation. A late declaration retains the start observation's ID
+and occurrence time. The state is the normalized activity kind, with `shell`
+for known shell tools including Bash and `exec_command`, explicit shell
+activities, and command or script declarations with recognized shell names or
+file extensions. Explicit wait and container roles take precedence.
+
+An elapsed hook rechecks the original start, activity kind and completion
+evidence in the same project before queueing work. A finish, a conflicting
+boundary, or a finished declared work session suppresses the deadline. A
+native tool invocation also checks its host session activity. An absent finish
+is a reason to investigate. It does not establish process liveness or prove
+that an asynchronously launched child is still running.
+
 ## Recording and retrieval
 
 Delivery coordination reuses work actor/session identities and revision

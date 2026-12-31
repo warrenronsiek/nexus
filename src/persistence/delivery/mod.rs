@@ -1,5 +1,7 @@
 // @feature persistence
 // @feature delivery-coordination
+// @feature hooks
+// @spec docs/features/hooks.md
 // @spec docs/features/persistence.md
 // @spec docs/features/delivery-coordination.md
 // @entrypoint Store::delivery_command
@@ -9,6 +11,7 @@ mod remediation;
 mod rows;
 use crate::{
     delivery::*,
+    hooks::{DomainEvent, DomainFact},
     persistence::{backend::DbConnection, schema::delivery_observations, Store},
     work_history::WorkActor,
 };
@@ -68,11 +71,14 @@ pub(super) fn record(
     actor
         .validate()
         .map_err(|error| DeliveryRejection::Invalid(error.to_string()))?;
+    let subscribed = imports.is_empty()
+        && super::hooks::listening(connection, project, DomainEvent::DeliveryObserved)?;
     let mut journal = DeliveryJournal {
         connection,
         project,
         actor,
         imports,
+        subscribed,
     };
     let mut inserted = 0;
     let mut replayed = 0;
@@ -91,6 +97,7 @@ struct DeliveryJournal<'a> {
     project: &'a str,
     actor: &'a WorkActor,
     imports: &'a [DeliveryObservation],
+    subscribed: bool,
 }
 impl DeliveryJournal<'_> {
     fn append(&mut self, input: &DeliveryObservationInput) -> Result<bool> {
@@ -162,7 +169,8 @@ impl DeliveryJournal<'_> {
         })
     }
     fn publish(&mut self, row: &ObservationRow) -> Result<()> {
-        projection::apply(self.connection, self.project, &row.observation()?)?;
+        let observation = row.observation()?;
+        projection::apply(self.connection, self.project, &observation)?;
         diesel::insert_into(delivery_observations::table)
             .values(row)
             .execute(self.connection)?;
@@ -177,9 +185,70 @@ impl DeliveryJournal<'_> {
             .do_update()
             .set(projects::last_seen_at.eq(&row.recorded_at))
             .execute(self.connection)?;
+        if self.subscribed {
+            super::hooks::publish_subscribed(
+                self.connection,
+                self.project,
+                delivery_fact(&observation.input, row),
+            )?;
+        }
         Ok(())
     }
 }
+fn delivery_fact(input: &DeliveryObservationInput, row: &ObservationRow) -> DomainFact {
+    let (subject, state) = match &input.body {
+        DeliveryEvent::AgentPresenceObserved { presence } => (
+            &presence.agent.session_id,
+            format!("agent.{}", projection::state(&presence.reachability)),
+        ),
+        DeliveryEvent::WatchRegistered { watch } => (&watch.id, "watch.registered".into()),
+        DeliveryEvent::WatchStopped { watch_id } => (watch_id, "watch.stopped".into()),
+        DeliveryEvent::ShepherdAssigned { agent, .. } => {
+            let state = if agent.is_some() {
+                "shepherd.assigned"
+            } else {
+                "shepherd.removed"
+            };
+            (&row.subject_id, state.into())
+        }
+        event => (&row.subject_id, record_state(event)),
+    };
+    DomainFact::new(DomainEvent::DeliveryObserved, subject)
+        .record(&input.id)
+        .state(&state)
+        .at(input.occurred_at)
+}
+
+fn record_state(event: &DeliveryEvent) -> String {
+    match event {
+        DeliveryEvent::ContributionRegistered { .. } => "contribution.registered".into(),
+        DeliveryEvent::RevisionMapped { .. } => "contribution.mapped".into(),
+        DeliveryEvent::PullRequestRegistered { .. } => "pull_request.registered".into(),
+        DeliveryEvent::PullRequestObserved { snapshot, .. } => {
+            format!("pull_request.{}", projection::state(&snapshot.state))
+        }
+        DeliveryEvent::PullRequestCompositionRecorded { .. } => "pull_request.composition".into(),
+        DeliveryEvent::RolloutRegistered { .. } => "rollout.registered".into(),
+        DeliveryEvent::DeploymentRecorded { deployment } => {
+            format!("deployment.{}", projection::state(&deployment.outcome))
+        }
+        DeliveryEvent::DeploymentFinished { outcome, .. } => {
+            format!("deployment.{}", projection::state(outcome))
+        }
+        DeliveryEvent::ReleaseRequirementsRecorded { .. } => "release_requirements.recorded".into(),
+        DeliveryEvent::EnvironmentInventoryObserved { .. } => "environment.inventory".into(),
+        DeliveryEvent::EnvironmentAdvisoryReported { .. } => "environment.advisory".into(),
+        DeliveryEvent::RemediationRequested { .. } => "remediation.requested".into(),
+        DeliveryEvent::RemediationTransitioned { state, .. } => {
+            format!("remediation.{}", projection::state(state))
+        }
+        DeliveryEvent::ShepherdAssigned { .. }
+        | DeliveryEvent::AgentPresenceObserved { .. }
+        | DeliveryEvent::WatchRegistered { .. }
+        | DeliveryEvent::WatchStopped { .. } => unreachable!("non-record delivery event"),
+    }
+}
+
 fn validate_batch(
     inputs: &[DeliveryObservationInput],
     imports: &[DeliveryObservation],

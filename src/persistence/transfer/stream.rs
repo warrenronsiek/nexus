@@ -29,8 +29,8 @@ use super::super::execution::{
     TransitionRow,
 };
 use super::super::hooks::{
-    FiringRow as HookFiringRow, RevisionRow as HookRevisionRow,
-    SubscriptionRow as HookSubscriptionRow,
+    CounterRow, FiringRow as HookFiringRow, RevisionRow as HookRevisionRow,
+    SubscriptionRow as HookSubscriptionRow, TimerRow,
 };
 use super::super::schema::{
     advisories, analytics_actions, analytics_calls, analytics_categories, analytics_exposures,
@@ -46,7 +46,8 @@ use super::super::schema::{
     ticket_features, ticket_links, ticket_records, trace_batches, trace_events, work_observations,
 };
 use super::super::schema::{
-    papercut_hook_firings, papercut_hook_revisions, papercut_hook_subscriptions,
+    hook_counters, hook_timers, papercut_hook_firings, papercut_hook_revisions,
+    papercut_hook_subscriptions,
 };
 use super::super::tickets::{EntryRow, FeatureRow, LinkRow, TicketRow};
 use super::super::Store;
@@ -104,7 +105,7 @@ fn sync_event_identity(connection: &mut DbConnection, imported_max: i64) -> Resu
     Ok(())
 }
 
-const FORMAT_VERSION: i32 = 23;
+const FORMAT_VERSION: i32 = 24;
 const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 const MAX_RECORD_BYTES: usize = 8 * 1024 * 1024;
 
@@ -248,6 +249,8 @@ batches! {
     52: ExecutionEventReceipts(EventReceiptRow) => execution_event_receipts, (execution_event_receipts::project_id.asc(), execution_event_receipts::run_id.asc());
     53: ExecutionDeliveryLinks(DeliveryLinkRow) => execution_delivery_links, (execution_delivery_links::project_id.asc(), execution_delivery_links::run_id.asc(), execution_delivery_links::delivery_kind.asc(), execution_delivery_links::delivery_id.asc());
     54: ExecutionTransitions(TransitionRow) => execution_transitions, (execution_transitions::project_id.asc(), execution_transitions::run_id.asc(), execution_transitions::ordinal.asc());
+    55: HookTimers(TimerRow) => hook_timers, (hook_timers::project_id.asc(), hook_timers::hook_id.asc(), hook_timers::event_id.asc());
+    56: HookCounters(CounterRow) => hook_counters, (hook_counters::project_id.asc(), hook_counters::hook_id.asc(), hook_counters::subject_id.asc());
 }
 
 #[derive(Serialize, Deserialize)]
@@ -620,6 +623,7 @@ fn format_tables(version: i32) -> Result<usize> {
         53,
         53,
         54,
+        55,
         55,
         55,
         TABLE_COUNT,

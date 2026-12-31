@@ -61,8 +61,8 @@ pub fn replay_local_hook(
         let (submission, _) = manual_submission(manifest, input, state)?;
         target.submit(&mut store, submission)
     } else {
-        let hook = super::compile_papercut_hook(manifest, state)?;
-        store.replay_papercut_firing(target, &hook, Utc::now())
+        let hook = super::compile_internal_hook(manifest, state)?;
+        store.replay_internal_firing(target, &hook, Utc::now())
     }
 }
 

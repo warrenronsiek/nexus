@@ -1,4 +1,6 @@
 // @feature agent-memory
+// @feature hooks
+// @spec docs/features/hooks.md
 // @feature persistence
 // @spec docs/features/agent-memory.md
 // @spec docs/features/persistence.md
@@ -182,17 +184,18 @@ fn persist_summary(
     let content_hash = blake3::hash(pending.content.as_bytes())
         .to_hex()
         .to_string();
-    insert_summary_row(connection, &id, &content_hash, job, pending)?;
+    let row = insert_summary_row(connection, &id, &content_hash, job, pending)?;
     queue::complete_summary_insert(connection, job, &pending.now)?;
     bump_space_revision(connection, &job.space_id, &pending.now)?;
-    let row = memory_summaries::table
-        .find(id)
-        .select(MemorySummaryRow::as_select())
-        .first(connection)?;
-    Ok(MemorySummaryInsert::Inserted(summary_from_row(
-        row,
-        job.scope.clone(),
-    )?))
+    let summary = summary_from_row(row, job.scope.clone())?;
+    publish_compaction(
+        connection,
+        &job.space_id,
+        &id,
+        "summary_created",
+        summary.created_at,
+    )?;
+    Ok(MemorySummaryInsert::Inserted(summary))
 }
 
 fn insert_summary_row(
@@ -201,8 +204,8 @@ fn insert_summary_row(
     content_hash: &str,
     job: &MemoryCompactionJob,
     pending: &PendingSummary<'_>,
-) -> Result<()> {
-    diesel::insert_into(memory_summaries::table)
+) -> Result<MemorySummaryRow> {
+    let row = diesel::insert_into(memory_summaries::table)
         .values(NewMemorySummary {
             id,
             space_id: &job.space_id,
@@ -216,8 +219,9 @@ fn insert_summary_row(
             model_id: pending.model_id,
             created_at: &pending.now,
         })
-        .execute(connection)?;
-    Ok(())
+        .returning(MemorySummaryRow::as_returning())
+        .get_result(connection)?;
+    Ok(row)
 }
 
 fn bump_space_revision(connection: &mut DbConnection, space_id: &str, now: &str) -> Result<()> {

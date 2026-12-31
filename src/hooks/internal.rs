@@ -1,19 +1,17 @@
 // @feature hooks
 // @spec docs/features/hooks.md
-// @feature papercuts
-// @spec docs/features/papercuts.md
-// @entrypoint compile_papercut_hook
-// @boundary committed-papercut-mapping: fixed trigger facts are mapped to capability inputs.
+// @entrypoint compile_internal_hook
+// @boundary committed-domain-mapping: fixed trigger facts are mapped to capability inputs.
 use super::{
     result_bindings::{compile_result_mappings, Bindings},
-    Action, Condition, Firing, LoadedHook, PapercutTransition, Trigger, MAX_PREVIEW_INPUT_BYTES,
+    Action, Condition, DomainEvent, DomainFact, DomainTransition, Firing, LoadedHook, Trigger,
+    MAX_PREVIEW_INPUT_BYTES,
 };
 use crate::execution::{LocalPolicyRoutes, QueueDeadline, QueueSubmission};
 use anyhow::{ensure, Result};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-pub(crate) const PAPERCUT_SOURCE: &str = "papercut.upvote_count_changed";
 pub(crate) const PAPERCUT_TRANSITION_KIND: &str = "papercut_upvote_count_changed";
 
 #[derive(Serialize)]
@@ -29,7 +27,11 @@ pub struct HookSubscriptionReport {
     pub revision: String,
     pub enabled: bool,
     pub retry_after: Option<chrono::DateTime<chrono::Utc>>,
+    #[serde(skip_serializing_if = "is_zero")]
     pub threshold: u64,
+    pub event: &'static str,
+    pub(crate) condition: Condition,
+    pub firing: &'static str,
     pub cooldown_seconds: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub runner: Option<crate::execution::RunnerSelector>,
@@ -40,6 +42,18 @@ pub struct HookSubscriptionReport {
 pub struct HookActionRoute {
     pub capability: String,
     pub project: String,
+}
+
+fn is_zero(value: &u64) -> bool {
+    *value == 0
+}
+
+#[derive(Serialize)]
+pub struct DomainFiringReport {
+    pub(crate) revision: String,
+    pub(crate) condition: Condition,
+    #[serde(flatten)]
+    pub(crate) transition: DomainTransition,
 }
 
 #[derive(Serialize)]
@@ -55,7 +69,13 @@ pub struct PapercutFiringReport {
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-pub struct PapercutHookRegistration {
+pub struct InternalHookRegistration {
+    #[serde(default = "legacy_event")]
+    pub(crate) event: DomainEvent,
+    #[serde(default)]
+    pub(crate) condition: Option<Condition>,
+    #[serde(default)]
+    pub(crate) per_event: bool,
     pub(crate) project_id: String,
     pub(crate) hook_id: String,
     pub(crate) revision: String,
@@ -74,38 +94,61 @@ pub struct PapercutHookRegistration {
     bindings: Bindings,
 }
 
-pub fn compile_papercut_hook(manifest: &Path, state: &Path) -> Result<PapercutHookRegistration> {
-    let hook = LoadedHook::read(manifest)?;
-    let policy = LocalPolicyRoutes::read(state)?;
-    PapercutHookRegistration::compile(hook, &policy)
+fn legacy_event() -> DomainEvent {
+    DomainEvent::PapercutUpvoteCountChanged
 }
 
-impl PapercutHookRegistration {
-    pub(crate) fn action_names(&self) -> Vec<HookActionRoute> {
-        self.actions.iter().map(Action::route).collect()
+pub type PapercutHookRegistration = InternalHookRegistration;
+
+pub fn compile_internal_hook(manifest: &Path, state: &Path) -> Result<InternalHookRegistration> {
+    let hook = LoadedHook::read(manifest)?;
+    let policy = LocalPolicyRoutes::read(state)?;
+    InternalHookRegistration::compile(hook, &policy)
+}
+
+pub use compile_internal_hook as compile_papercut_hook;
+
+impl InternalHookRegistration {
+    pub(crate) fn condition(&self) -> Condition {
+        self.condition
+            .clone()
+            .unwrap_or(Condition::ThresholdCrossing {
+                field: super::CountField::UpvoteCount,
+                operator: super::ThresholdOperator::Reaches,
+                value: self.threshold as u64,
+                state: None,
+            })
     }
 
-    pub(crate) fn matches_transition(&self, event: &PapercutTransition) -> Result<bool> {
-        Ok(event.project_id == self.project_id && event.crosses(u64::try_from(self.threshold)?))
+    pub(crate) fn action_names(&self) -> Vec<HookActionRoute> {
+        self.actions.iter().map(Action::route).collect()
     }
 
     fn compile(hook: LoadedHook, policy: &LocalPolicyRoutes) -> Result<Self> {
         let Trigger::Internal {
             project,
+            event,
             condition,
-            firing: Firing::OncePerSubject {
-                cooldown_seconds, ..
-            },
-            ..
+            firing,
         } = &hook.manifest.trigger
         else {
-            anyhow::bail!("registration requires a papercut transition hook");
+            anyhow::bail!("registration requires an internal trigger");
         };
-        let Condition::ThresholdCrossing { value, .. } = condition;
+        let cooldown_seconds = match firing {
+            Firing::OncePerSubject {
+                cooldown_seconds, ..
+            }
+            | Firing::PerEvent { cooldown_seconds } => *cooldown_seconds,
+        };
         let enabled = hook.manifest.enabled;
         let project_id = policy.project_id(project)?.to_owned();
-        validate_actions(policy, &hook.manifest.actions, &project_id)?;
-        let bindings = compile_result_mappings(policy, PAPERCUT_SOURCE, &hook.manifest.actions)?;
+        let bindings = validate_routes(
+            policy,
+            &hook.manifest.actions,
+            *event,
+            condition,
+            &project_id,
+        )?;
         let revision = blake3::hash(&serde_json::to_vec(&(&hook.revision, policy.revision()))?)
             .to_hex()
             .to_string();
@@ -114,8 +157,11 @@ impl PapercutHookRegistration {
             hook_id: hook.manifest.id,
             revision,
             enabled,
-            threshold: i64::try_from(*value)?,
-            cooldown_seconds: *cooldown_seconds,
+            threshold: condition.threshold(),
+            event: *event,
+            condition: Some(condition.clone()),
+            per_event: matches!(firing, Firing::PerEvent { .. }),
+            cooldown_seconds,
             policy_revision: policy.revision().to_owned(),
             queue_timeout_seconds: hook.manifest.execution.queue_timeout_seconds,
             max_concurrent_runs: Some(hook.manifest.execution.max_concurrent_runs),
@@ -127,7 +173,8 @@ impl PapercutHookRegistration {
 
     pub(crate) fn submission(
         &self,
-        event: &PapercutTransition,
+        event: &impl Serialize,
+        transition_id: &str,
         fingerprint: String,
     ) -> Result<QueueSubmission> {
         let payload = serde_json::to_value(event)?;
@@ -143,8 +190,8 @@ impl PapercutHookRegistration {
             .collect::<Result<_>>()?;
         Ok(QueueSubmission {
             project_id: self.project_id.clone(),
-            source: PAPERCUT_SOURCE.into(),
-            delivery_id: format!("internal:{}", event.transition_id),
+            source: self.event.name().into(),
+            delivery_id: format!("internal:{transition_id}"),
             event_fingerprint: Some(fingerprint),
             hook_id: self.hook_id.clone(),
             hook_revision: self.revision.clone(),
@@ -159,26 +206,29 @@ impl PapercutHookRegistration {
 }
 
 #[cfg(feature = "sqlite")]
-pub fn install_local_papercut_hook(
+pub fn install_local_internal_hook(
     manifest: &Path,
     state: &Path,
     database: &Path,
 ) -> Result<super::HookSummary> {
     let database = database.canonicalize()?;
-    apply_papercut_hook(
+    apply_internal_hook(
         &mut crate::persistence::Store::open(&database)?,
         manifest,
         state,
     )
 }
 
-pub fn apply_papercut_hook(
+#[cfg(feature = "sqlite")]
+pub use install_local_internal_hook as install_local_papercut_hook;
+
+pub fn apply_internal_hook(
     store: &mut crate::persistence::Store,
     manifest: &Path,
     state: &Path,
 ) -> Result<super::HookSummary> {
-    let compiled = compile_papercut_hook(manifest, state)?;
-    store.install_papercut_hook(&compiled)?;
+    let compiled = compile_internal_hook(manifest, state)?;
+    store.install_internal_hook(&compiled)?;
     Ok(super::HookSummary {
         id: compiled.hook_id,
         enabled: compiled.enabled,
@@ -187,21 +237,60 @@ pub fn apply_papercut_hook(
     })
 }
 
-fn validate_actions(policy: &LocalPolicyRoutes, actions: &[Action], project: &str) -> Result<()> {
-    let sample = serde_json::to_value(PapercutTransition {
-        project_id: project.into(),
-        transition_id: "example-transition".into(),
-        papercut_id: "example-subject".into(),
-        previous_upvote_count: 0,
-        upvote_count: 1,
-    })?;
+pub use apply_internal_hook as apply_papercut_hook;
+
+fn validate_routes(
+    policy: &LocalPolicyRoutes,
+    actions: &[Action],
+    event: DomainEvent,
+    condition: &Condition,
+    project: &str,
+) -> Result<Bindings> {
+    let source = event.name();
+    let sample = sample(event, condition, project)?;
     let mut budget = MAX_PREVIEW_INPUT_BYTES;
     for action in actions {
+        policy.requires_approval(source, &action.capability, &action.project)?;
         ensure!(
-            policy.bind(PAPERCUT_SOURCE, &action.capability, &action.project)? == project,
+            policy.bind(source, &action.capability, &action.project)? == project,
             "internal hook actions must match the trigger's canonical project"
         );
         action.resolve(&sample, &mut budget)?;
     }
-    Ok(())
+    compile_result_mappings(policy, source, actions)
+}
+
+fn sample(event: DomainEvent, condition: &Condition, project: &str) -> Result<serde_json::Value> {
+    if event == legacy_event() {
+        return Ok(serde_json::to_value(super::PapercutTransition {
+            project_id: project.into(),
+            transition_id: "example-transition".into(),
+            papercut_id: "example-subject".into(),
+            previous_upvote_count: 0,
+            upvote_count: 1,
+        })?);
+    }
+    // Bound expansion before activation, including repeated pointers to long
+    // identifiers. An otherwise valid event must never wedge a cursor.
+    let longest_id = "\x01".repeat(1024);
+    let mut fact = DomainFact::new(event, &longest_id).state(&"x".repeat(128));
+    if event == DomainEvent::SosReportCount {
+        fact = fact.count(u64::MAX - 1, u64::MAX);
+    }
+    let mut transition = DomainTransition::new(project, fact);
+    transition.transition_id = "x".repeat(36);
+    match condition {
+        Condition::Elapsed { seconds, .. } => {
+            transition.elapsed_seconds = Some(u64::from(*seconds))
+        }
+        Condition::ThresholdCrossing {
+            field: super::CountField::Count,
+            ..
+        } => {
+            transition.previous_count = Some(u64::MAX - 1);
+            transition.count = Some(u64::MAX);
+        }
+        _ => {}
+    }
+    Ok(serde_json::to_value(transition)?)
 }
