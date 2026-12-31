@@ -93,4 +93,17 @@ jobs:
             gh release create "$release_tag" --draft --target "$RELEASE_REVISION" --title "Nexus $release_version + $RELEASE_REVISION" --notes "Verified binaries and service images for the exact main revision after its CI run passed."
           fi
           gh release upload "$release_tag" release-assets/manifest.json release-assets/nexus-* --clobber
-          gh release edit "$release_tag" --draft=false --latest=false
+          for attempt in 1 2 3; do
+            if gh release edit "$release_tag" --draft=false --latest=false; then
+              exit 0
+            fi
+            if draft=$(gh release view "$release_tag" --json isDraft --jq .isDraft) && [ "$draft" = false ]; then
+              echo "GitHub confirms that the release is published."
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              sleep "$((2 * attempt))"
+            fi
+          done
+          echo "::error::GitHub did not confirm publication of $release_tag after three attempts."
+          exit 1

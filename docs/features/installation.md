@@ -275,8 +275,11 @@ externally owned service without a deployment integration.
 for an exact push to `main` in this repository. Four native Linux/macOS x64/arm64
 executables and two Linux service-image archives must all be present before a
 size/checksum manifest is generated. Publication uses a draft until the complete
-asset set is uploaded, and a published commit-tagged release is never overwritten
-by a retry. If main has passed CI but its release is still building, update reports
+asset set is uploaded. If GitHub returns an error during the final publish call,
+the workflow checks whether the release is already public before retrying. It
+makes at most three publish attempts using the uploaded assets. A published
+commit-tagged release is never overwritten by a retry. If main has passed CI
+but its release is still building, update reports
 `release_pending` and leaves the installation untouched. The first release is
 published by this same gate after this implementation reaches main.
 
