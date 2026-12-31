@@ -157,6 +157,17 @@ such as an unresolved ticket or a long-running shell activity. Preview with
 assignment against its installed capability policy and waits for exact local
 approval. The Hooks view shows how far each action has progressed.
 
+[Try the three investigation examples](docs/features/hooks.md#preview-an-investigation).
+Each includes a disabled hook and a sample event. From a source checkout,
+preview the eleventh report linked to one SOS issue with
+
+```sh
+nexus hooks test examples/hooks/repeated-bug.toml --input examples/hooks/repeated-bug.json
+```
+
+The preview shows the proposed agent inputs. It creates no job. The
+[nexus-hooks skill](skills/nexus-hooks/SKILL.md) covers activation and diagnosis.
+
 Local workers use SQLite. A shared PostgreSQL controller can assign work to
 explicitly enrolled Nexus installations. Enrollment and worker execution
 require operator setup. See [hook configuration](docs/features/hooks.md),
@@ -168,7 +179,7 @@ require operator setup. See [hook configuration](docs/features/hooks.md),
 `nexus setup` installs a [Nexus feature guide](skills/nexus/SKILL.md) and focused
 skills for every feature, for both Codex and Claude. Start with the guide when
 choosing capabilities for an existing workflow. It routes to setup/transport,
-coordination and conflict analysis, memory, papercuts, SOS, code concerns and
+coordination and conflict analysis, tickets, hooks and execution, memory, papercuts, SOS, code concerns and
 Code Map, usage analytics, browser observability, work history, PR and rollout
 coordination, evals, audit evidence, and Nexus source development.
 Each skill explains the feature's intent, its integration boundaries, and how

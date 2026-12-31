@@ -74,6 +74,9 @@ corpus = "tooling"
 prefix = "examples/work-history/"
 corpus = "tooling"
 [[inventory.corpora]]
+prefix = "examples/hooks/"
+corpus = "tooling"
+[[inventory.corpora]]
 path = "build.rs"
 corpus = "tooling"
 [[inventory.corpora]]
@@ -344,6 +347,9 @@ system = "koog-example"
 prefix = "examples/work-history/"
 system = "repository-tooling"
 [[annotations.systems]]
+prefix = "examples/hooks/"
+system = "repository-tooling"
+[[annotations.systems]]
 prefix = "scripts/"
 system = "repository-tooling"
 [[annotations.systems]]
@@ -371,6 +377,30 @@ system = "repository-tooling"
 path = "docker-compose.yml"
 system = "nexus-core"
 
+[[annotations.bindings]]
+id = "hook-example-inputs"
+path = "examples/hooks/inputs.json"
+origin = "inferred"
+evidence = "Input schema for the example investigation capability."
+labels.features.set = ["execution"]
+[[annotations.bindings]]
+id = "hook-example-long-shell"
+path = "examples/hooks/long-shell.json"
+origin = "inferred"
+evidence = "Sample event for the long-shell internal hook preview."
+labels.features.set = ["hooks"]
+[[annotations.bindings]]
+id = "hook-example-repeated-bug"
+path = "examples/hooks/repeated-bug.json"
+origin = "inferred"
+evidence = "Sample event for the repeated-bug internal hook preview."
+labels.features.set = ["hooks"]
+[[annotations.bindings]]
+id = "hook-example-unresolved-ticket"
+path = "examples/hooks/unresolved-ticket.json"
+origin = "inferred"
+evidence = "Sample event for the unresolved-ticket internal hook preview."
+labels.features.set = ["hooks"]
 [[annotations.bindings]]
 id = "automation-manifest-assets"
 path = "src/automation_input.rs"

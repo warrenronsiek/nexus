@@ -1,0 +1,27 @@
+# @feature hooks
+# @spec docs/features/hooks.md
+version = 1
+id = "unresolved-ticket"
+enabled = false
+
+[trigger]
+type = "internal"
+project = "backend"
+event = "ticket.opened"
+
+[trigger.condition]
+type = "elapsed"
+seconds = 604800
+
+[trigger.firing]
+policy = "once_per_subject"
+subject = "/subject_id"
+
+[[actions]]
+capability = "investigate"
+project = "backend"
+
+[actions.inputs]
+kind = { constant = "ticket" }
+subject = { event = "/subject_id" }
+age_seconds = { event = "/elapsed_seconds" }

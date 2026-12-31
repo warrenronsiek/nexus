@@ -56,6 +56,73 @@ local approval for the exact assignment. A hook can request an investigation.
 An agent with the appropriate access can record a resolution after checking
 the evidence.
 
+### Preview an investigation
+
+The [example directory](../../examples/hooks/) contains three disabled hooks
+and a shared agent policy. Run these commands from the repository root.
+They work offline and leave the queue untouched.
+
+```sh
+cd examples/hooks
+nexus execution validate capabilities.toml
+for hook in repeated-bug unresolved-ticket long-shell; do
+  nexus hooks validate "$hook.toml"
+  nexus hooks test "$hook.toml" --input "$hook.json"
+done
+```
+
+Each sample should return `matched: true` and one `investigate` action.
+Try the edits in the last column on a copy of the JSON. Repeat the preview
+and expect `matched: false` and an empty action list.
+
+| Hook | What qualifies | Change the sample to miss |
+| --- | --- | --- |
+| [repeated-bug](../../examples/hooks/repeated-bug.toml) | One SOS issue goes from 10 to 11 linked reports | Set `previous_count` to 9 and `report_count` to 10 |
+| [unresolved-ticket](../../examples/hooks/unresolved-ticket.toml) | Seven days have passed since opening | Set `elapsed_seconds` to 604799 |
+| [long-shell](../../examples/hooks/long-shell.toml) | A shell activity reaches three hours | Set `state` to `test` or `elapsed_seconds` to 10799 |
+
+The downloadable hooks add a constant `kind` to the minimal mappings below.
+This lets the shared [instruction template](../../examples/hooks/investigate.md)
+distinguish an issue, ticket and activity even if their IDs coincide. Keep
+the [input schema](../../examples/hooks/inputs.json) and template beside
+[capabilities.toml](../../examples/hooks/capabilities.toml) when copying it.
+
+### Activate one investigation locally
+
+1. In a private copy of the example policy, replace the project path,
+   canonical project ID and Codex executable path. Keep only the desired
+   event in `source_allowlist`. Merge the capability into any existing policy
+   before installing a replacement. Review the [agent sandbox and inference
+   settings](execution.md#local-agent-adapters). The default sandbox has no
+   network access. Provide any approved supporting evidence in the workspace.
+2. Enable the runner in the policy and the selected hook in its own file.
+   Set `POLICY` to the absolute private state directory outside the workspace
+   and `DB` to the **existing** SQLite file used by this project's daemon.
+   For example, run these commands from the private copy for the ticket rule.
+
+   ```sh
+   nexus execution validate capabilities.toml
+   nexus execution install-policy --state-dir "$POLICY" capabilities.toml
+   nexus hooks apply unresolved-ticket.toml --state-dir "$POLICY" --database "$DB"
+   nexus hooks list
+   ```
+
+3. Check that the configured service lists the enabled revision in the
+   intended project. Set `runtime.execution_state_dir` to the same private
+   directory for the [local worker](execution.md#local-execution-worker).
+   Only new openings after activation start deadlines. For a short trial
+   in a test project, set `seconds` to 60 **before** applying, then open a
+   new ticket. Allow time for the consumer and worker to pick up the run.
+4. Inspect the run in Hooks and use `nexus execution pending --state-dir "$POLICY"`.
+   Review the exact assignment with the [execution skill](../../skills/nexus-execution/SKILL.md)
+   before approval. The sample agent can recommend a resolution from available
+   evidence. It has no direct ticket write access. An authorized caller can
+   record the outcome using the [ticket skill](../../skills/nexus-tickets/SKILL.md).
+
+To stop new firings, apply the same hook ID with `enabled = false` while the
+installed runner policy is still enabled. Review [activation and recovery](#activation-and-recovery)
+before changing any live subscription.
+
 ### More than ten reports of one bug
 
 SOS groups reports by issue at triage. The crossing uses the number of

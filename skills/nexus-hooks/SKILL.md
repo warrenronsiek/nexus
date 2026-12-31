@@ -3,7 +3,13 @@ name: nexus-hooks
 description: Validate and preview Nexus hooks, submit manual events, and apply internal event, count and elapsed hooks.
 ---
 
-# Preview a hook definition
+# Configure a Nexus hook
+
+Use an internal trigger for changes Nexus already records. Use a webhook for
+an external sender. Host lifecycle hooks capture observations and remain
+advisory. Installing a host integration does not enable an automation.
+
+## Preview a hook definition
 
 Run `nexus hooks schema` to get the supported hook manifest shape. Define
 one trigger and a nonempty sequence of actions. Each action names a known
@@ -40,6 +46,8 @@ receipts for the bound project. List with `kind = "execution_runs"` and drill
 into one run with `kind = "execution_run"` and its `run_id`. Review any
 requested action approval locally using the execution skill.
 
+## Choose an internal event
+
 Discover internal event schemas with `nexus hooks events` or by calling
 `nexus_execution_read` with `kind = "hook_events"`.
 For each event, check the listed condition types, subject field, count
@@ -67,6 +75,75 @@ fields, including `elapsed_seconds` for a deadline or `previous_count` and
 the selected count for a crossing. The service checks current evidence at
 dispatch. Review the [examples and source list](../../docs/features/hooks.md#internal-events).
 
+## Preview a ticket investigation
+
+Save this as `ticket.toml`. The operator's `investigate` capability must
+accept `kind`, `subject` and `age_seconds` and allow `ticket.opened`.
+
+```toml
+version = 1
+id = "unresolved-ticket"
+enabled = false
+
+[trigger]
+type = "internal"
+project = "backend"
+event = "ticket.opened"
+
+[trigger.condition]
+type = "elapsed"
+seconds = 604800
+
+[trigger.firing]
+policy = "once_per_subject"
+subject = "/subject_id"
+
+[[actions]]
+capability = "investigate"
+project = "backend"
+
+[actions.inputs]
+kind = { constant = "ticket" }
+subject = { event = "/subject_id" }
+age_seconds = { event = "/elapsed_seconds" }
+```
+
+Save this as `ticket.json` and run
+`nexus hooks test ticket.toml --input ticket.json`.
+
+```json
+{
+  "project_id": "project-a",
+  "transition_id": "event-11",
+  "subject_id": "ticket-7",
+  "record_id": "ticket-7",
+  "state": "open",
+  "occurred_at": "2026-12-01T12:00:00Z",
+  "elapsed_seconds": 604800
+}
+```
+
+Expect one action for `ticket-7`. Change `elapsed_seconds` to 604799 and
+expect no actions. Preview uses supplied time. The live consumer also
+checks for resolution entries before queuing a run.
+
+## Diagnose missing work
+
+1. **No match in preview** — Check the event name, state, pointer and
+   boundary. For repeated SOS reports use the issue count after triage.
+   A raw report ID groups only that report.
+2. **Preview matches but no run** — Check the project, enabled revision
+   and retry deadline with `nexus hooks list`. Verify the start or crossing
+   happened after activation. Check for a prior firing, a ticket resolution
+   or completion evidence for the activity or session. Missing shell finish
+   evidence alone cannot establish that a process is stuck.
+3. **Run exists but no agent starts** — Inspect the run and runner inventory.
+   Check the installed profile, provider adapter and allowed source. Have
+   the operator review `nexus execution pending --state-dir DIR` on the
+   selected runner. A queued run is separate from an approved attempt.
+
+## Papercut counts
+
 For an internal papercut threshold, get the sample payload contract with
 `nexus hooks papercut-event-schema`. Include both
 `previous_upvote_count` and `upvote_count`. Crossing a threshold maps actions.
@@ -77,9 +154,11 @@ different subjects. A qualifying crossing waits until the cooldown has elapsed.
 Use [nexus-execution](../nexus-execution/SKILL.md) when the operator needs to
 review capability declarations or approve an exact assignment.
 
+## Manual delivery and replay
+
 An operator with an enabled local daemon and private policy can use
 `nexus hooks trigger MANIFEST --input EVENT --state-dir DIR --database DB`
-to enqueue a manual event. Retrying the same delivery gives the same run ID.
+to enqueue an enabled webhook manifest. Internal events cannot be submitted this way. Retrying the same delivery gives the same run ID.
 The worker then presents a pending assignment for exact local approval.
 If the queue is full, retry the same delivery after capacity frees.
 Internal events and deadlines wait automatically and resume from the
@@ -99,8 +178,11 @@ Use the current enabled revision and review the original evidence and condition
 in the run detail. The replay creates its own approvals without rearming the
 subject.
 
+## Activate an internal trigger
+
 To activate an internal trigger, authorize its exact event in each capability's
-private execution policy and require local approval. Run
+enabled private execution policy and require local approval. Use the existing
+SQLite database of the intended daemon. Run
 `nexus hooks apply MANIFEST --state-dir DIR --database DB`. The manifest's
 actions must resolve to one canonical project. The running service consumes
 eligible changes committed after activation. Applying the same definition

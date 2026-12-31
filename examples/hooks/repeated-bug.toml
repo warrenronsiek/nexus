@@ -1,0 +1,29 @@
+# @feature hooks
+# @spec docs/features/hooks.md
+version = 1
+id = "repeated-bug"
+enabled = false
+
+[trigger]
+type = "internal"
+project = "backend"
+event = "sos.issue_report_count_changed"
+
+[trigger.condition]
+type = "threshold_crossing"
+field = "/report_count"
+operator = "exceeds"
+value = 10
+
+[trigger.firing]
+policy = "once_per_subject"
+subject = "/subject_id"
+
+[[actions]]
+capability = "investigate"
+project = "backend"
+
+[actions.inputs]
+kind = { constant = "issue" }
+subject = { event = "/subject_id" }
+count = { event = "/report_count" }
