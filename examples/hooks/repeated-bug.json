@@ -1,0 +1,10 @@
+{
+  "project_id": "project-a",
+  "transition_id": "event-11",
+  "subject_id": "issue-7",
+  "record_id": "report-11",
+  "state": "linked",
+  "occurred_at": "2026-12-01T12:00:00Z",
+  "previous_count": 10,
+  "report_count": 11
+}

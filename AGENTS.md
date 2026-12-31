@@ -16,7 +16,7 @@ Read the returned specification and entry-point files before editing. The curren
 - `analyst`: explicit Codex or Claude conflict analysis.
 - `configuration`: layered configuration, validation, and provenance hashing.
 - `execution`: runner-local policy, approvals, durable jobs, and isolated command execution.
-- `hooks`: declarative trigger manifests, action previews, manual submission, and committed papercut thresholds.
+- `hooks`: internal event subscriptions, count thresholds, deadlines, signed webhooks, previews, and replay.
 - `remote-connectivity`: runner enrollment, project-scoped machine identities, certificate admission, and revocation.
 - `architecture-tooling`: feature annotations, exploration, architectural lint, and repository validation.
 - `complexity-analysis`: feature-scoped structural metrics, repetition analysis, and regression gates.

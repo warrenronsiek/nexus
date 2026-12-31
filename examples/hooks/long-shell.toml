@@ -1,0 +1,28 @@
+# @feature hooks
+# @spec docs/features/hooks.md
+version = 1
+id = "long-shell"
+enabled = false
+
+[trigger]
+type = "internal"
+project = "backend"
+event = "work.activity_started"
+
+[trigger.condition]
+type = "elapsed"
+state = "shell"
+seconds = 10800
+
+[trigger.firing]
+policy = "once_per_subject"
+subject = "/subject_id"
+
+[[actions]]
+capability = "investigate"
+project = "backend"
+
+[actions.inputs]
+kind = { constant = "activity" }
+subject = { event = "/subject_id" }
+age_seconds = { event = "/elapsed_seconds" }

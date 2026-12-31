@@ -11,6 +11,10 @@ existing repository, agents, tests, eval runners, and delivery process. Nexus
 does not become the owner of that process or select its goals.
 
 Prefer the installed host hooks for ordinary coordination and usage capture.
+For a request such as “investigate the eleventh report” or “check again in a
+week if still unresolved”, use [nexus-hooks](../nexus-hooks/SKILL.md).
+Choose the event that owns the count or start time. Preview the action and
+ask the operator to provision [execution](../nexus-execution/SKILL.md).
 Create a ticket at the start of a distinct assignment and pass its ID along with
 the work. Add explicit records to preserve intent, evidence, child identity, or
 a missing lifecycle boundary. Use memory for knowledge that could change a

@@ -1,0 +1,29 @@
+# @feature execution
+# @spec docs/features/execution.md
+version = 1
+
+[runner]
+name = "development"
+enabled = false
+
+[projects.backend]
+path = "/srv/development/backend"
+project_id = "project-a"
+
+[profiles.restricted]
+isolation = "workspace"
+
+[agent_adapters]
+codex = "/usr/local/bin/codex"
+
+[capabilities.investigate]
+type = "agent"
+provider = "codex"
+instruction_source = "local_template"
+instruction_template = "investigate.md"
+projects = ["backend"]
+source_allowlist = ["sos.issue_report_count_changed", "ticket.opened", "work.activity_started"]
+input_schema = "inputs.json"
+approval = "required"
+execution_profile = "restricted"
+timeout_seconds = 600
